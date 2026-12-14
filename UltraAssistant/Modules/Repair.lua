@@ -1,22 +1,38 @@
 local UA = UltraAssistant
 local Utils, Events = UA.Utils, UA.Events
 
--- Repair
---   at a merchant: repairs damaged items with gold and buys repair kits up to a wanted amount
+-- Repair & shopping
+--   at a merchant: repairs damaged items with gold, and buys what is on the shopping list (repair kits, soul gems,
+--                  lockpicks, siege items, any item added with a right-click) up to the wanted amount
 --   anywhere:      repairs equipped items with repair kits and recharges weapons with soul gems
 local Repair = UA:RegisterModule({
     name = "Repair",
     defaults = {
         merchant = { enabled = true, conditionBelow = 100, includeBackpack = false },
-        buyRepairKits = { enabled = false, amount = 10 },
-        buyBridgeKits = { enabled = false, amount = 5 },
+        shopping = {
+            enabled = true,
+            allowAlliancePoints = false,
+            presets = {
+                repairKits = { enabled = false, amount = 10 },
+                bridgeKits = { enabled = false, amount = 5 },
+                filledSoulGems = { enabled = false, amount = 10 },
+                emptySoulGems = { enabled = false, amount = 0 },
+                lockpicks = { enabled = false, amount = 20 },
+            },
+            items = {}, -- [itemId] = { link, amount }: added with a right-click
+        },
         repairKits = { enabled = false, conditionBelow = 10, useCrownKits = false, lowWarning = 3 },
         soulGems = { enabled = false, chargeBelow = 5, useCrownGems = false, lowWarning = 5 },
     },
 })
 
-local REPAIR_KIT_ITEM_ID = 44879 -- "Repair Kit", sold by merchants
-local BRIDGE_REPAIR_KIT_ITEM_ID = 142133 -- "Bridge and Milegate Repair Kit", sold by siege merchants in Cyrodiil
+Repair.PRESETS = {
+    { key = "repairKits", itemId = 44879, nameId = SI_ULTRAASSISTANT_SHOPPING_REPAIR_KITS }, -- Repair Kit
+    { key = "bridgeKits", itemId = 142133, nameId = SI_ULTRAASSISTANT_SHOPPING_BRIDGE_KITS }, -- Bridge and Milegate Repair Kit (Cyrodiil)
+    { key = "filledSoulGems", itemId = 33271, nameId = SI_ULTRAASSISTANT_SHOPPING_FILLED_GEMS }, -- Soul Gem (filled)
+    { key = "emptySoulGems", itemId = 33265, nameId = SI_ULTRAASSISTANT_SHOPPING_EMPTY_GEMS }, -- Soul Gem (empty)
+    { key = "lockpicks", itemId = 30357, nameId = SI_ULTRAASSISTANT_SHOPPING_LOCKPICKS }, -- Lockpick
+}
 
 local function GetSettings()
     return UA.settings.Repair
@@ -67,24 +83,37 @@ local function FindStoreEntry(itemId)
     end
 end
 
--- Buys the item until the backpack holds the wanted amount (only for gold).
-local function BuyUpTo(itemId, wantedAmount)
+-- What the store entry costs: amount and currency (gold, or Alliance Points at siege merchants), or nil
+local function GetEntryPrice(entryIndex, allowAlliancePoints)
+    local _, _, _, price, _, meetsRequirementsToBuy, _, _, _, currencyType1, currencyQuantity1 = GetStoreEntryInfo(entryIndex)
+    if not meetsRequirementsToBuy then return nil end
+    if price > 0 and (currencyType1 == CURT_NONE or currencyType1 == CURT_MONEY or currencyQuantity1 == 0) then
+        return price, CURT_MONEY
+    end
+    if allowAlliancePoints and currencyType1 == CURT_ALLIANCE_POINTS and currencyQuantity1 > 0 then
+        return currencyQuantity1, CURT_ALLIANCE_POINTS
+    end
+end
+
+-- Buys the item until the backpack holds the wanted amount.
+local function BuyUpTo(itemId, wantedAmount, allowAlliancePoints)
     local missing = wantedAmount - Utils.CountItemId(BAG_BACKPACK, itemId)
     if missing <= 0 then return end
 
     local entryIndex = FindStoreEntry(itemId)
     if not entryIndex then return end
+    local price, currencyType = GetEntryPrice(entryIndex, allowAlliancePoints)
+    if not price then return end
 
-    local _, _, _, price, _, meetsRequirementsToBuy, _, _, _, currencyType1, currencyQuantity1 = GetStoreEntryInfo(entryIndex)
-    local isGoldPrice = price > 0 and (currencyType1 == CURT_NONE or currencyType1 == CURT_MONEY or currencyQuantity1 == 0)
-    if not meetsRequirementsToBuy or not isGoldPrice then return end
-
-    local quantity = zo_min(missing, GetStoreEntryMaxBuyable(entryIndex), zo_floor(Utils.GetGold() / price))
+    local available = GetCurrencyAmount(currencyType, CURRENCY_LOCATION_CHARACTER)
+    local quantity = zo_min(missing, GetStoreEntryMaxBuyable(entryIndex), zo_floor(available / price))
+    local itemLink = GetStoreItemLink(entryIndex, LINK_STYLE_BRACKETS)
     if quantity > 0 then
         BuyStoreItem(entryIndex, quantity)
-        Utils.Print(SI_ULTRAASSISTANT_REPAIR_CHAT_BOUGHT, quantity, GetStoreItemLink(entryIndex, LINK_STYLE_BRACKETS), Utils.FormatGold(quantity * price))
+        Utils.Print(SI_ULTRAASSISTANT_REPAIR_CHAT_BOUGHT, quantity, itemLink,
+                ZO_Currency_Format(quantity * price, currencyType, ZO_CURRENCY_FORMAT_AMOUNT_ICON, false))
     else
-        Utils.Print(SI_ULTRAASSISTANT_REPAIR_CHAT_NOT_ENOUGH_GOLD_TO_BUY, GetStoreItemLink(entryIndex, LINK_STYLE_BRACKETS))
+        Utils.Print(SI_ULTRAASSISTANT_REPAIR_CHAT_NOT_ENOUGH_GOLD_TO_BUY, itemLink)
     end
 end
 
@@ -93,13 +122,58 @@ function Repair.OnStoreOpened()
     if settings.merchant.enabled and CanStoreRepair() then
         RepairWithGold(settings.merchant)
     end
-    if settings.buyRepairKits.enabled then
-        BuyUpTo(REPAIR_KIT_ITEM_ID, settings.buyRepairKits.amount)
+    local shopping = settings.shopping
+    if not shopping.enabled then return end
+    for _, preset in ipairs(Repair.PRESETS) do
+        local presetSettings = shopping.presets[preset.key]
+        if presetSettings.enabled and presetSettings.amount > 0 then
+            BuyUpTo(preset.itemId, presetSettings.amount, shopping.allowAlliancePoints)
+        end
     end
-    if settings.buyBridgeKits.enabled then
-        BuyUpTo(BRIDGE_REPAIR_KIT_ITEM_ID, settings.buyBridgeKits.amount)
+    for itemId, entry in pairs(shopping.items) do
+        BuyUpTo(itemId, entry.amount, shopping.allowAlliancePoints)
     end
 end
+
+-- Shopping list (right-click menu)
+
+function Repair.GetStockAmount(itemId)
+    local entry = GetSettings().shopping.items[itemId]
+    return entry and entry.amount
+end
+
+function Repair.SetStock(bagId, slotIndex, amount)
+    local itemId = GetItemId(bagId, slotIndex)
+    local link = GetItemLink(bagId, slotIndex, LINK_STYLE_BRACKETS)
+    if amount then
+        GetSettings().shopping.items[itemId] = { link = link, amount = amount }
+        Utils.PrintAlways(SI_ULTRAASSISTANT_SHOPPING_CHAT_ADDED, amount, link)
+    else
+        GetSettings().shopping.items[itemId] = nil
+        Utils.PrintAlways(SI_ULTRAASSISTANT_SHOPPING_CHAT_REMOVED, link)
+    end
+end
+
+function Repair.PrintShoppingList()
+    local count = 0
+    for _, entry in pairs(GetSettings().shopping.items) do
+        count = count + 1
+        Utils.PrintAlways(SI_ULTRAASSISTANT_SHOPPING_CHAT_ENTRY, entry.amount, entry.link)
+    end
+    if count == 0 then Utils.PrintAlways(SI_ULTRAASSISTANT_SHOPPING_CHAT_EMPTY) end
+end
+
+-- 2.0 / 2.1 had two "buy" settings of their own
+local function MigrateSettings(settings)
+    for oldKey, presetKey in pairs({ buyRepairKits = "repairKits", buyBridgeKits = "bridgeKits" }) do
+        if type(settings[oldKey]) == "table" then
+            settings.shopping.presets[presetKey].enabled = settings[oldKey].enabled
+            settings.shopping.presets[presetKey].amount = settings[oldKey].amount
+            settings[oldKey] = nil
+        end
+    end
+end
+Repair.MigrateSettings = MigrateSettings
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Repair kits on equipped items
@@ -267,6 +341,7 @@ function Repair.UpdateEventRegistrations()
 end
 
 function Repair:Initialize()
+    MigrateSettings(GetSettings())
     Repair.UpdateEventRegistrations()
 end
 
@@ -277,18 +352,26 @@ function Repair:BuildMenu(controls)
     local Menu = UA.Menu
     local bind = Menu.Binder("Repair")
     local updateEvents = { onChange = Repair.UpdateEventRegistrations }
+    local shoppingOff = { disabledBy = "shopping" }
+    local shopping = {
+        Menu.Header(SI_ULTRAASSISTANT_SHOPPING_HEADER),
+        Menu.Description(SI_ULTRAASSISTANT_SHOPPING_DESCRIPTION),
+        bind.Checkbox("shopping", "enabled", SI_ULTRAASSISTANT_SHOPPING_ENABLED),
+        bind.Checkbox("shopping", "allowAlliancePoints", SI_ULTRAASSISTANT_SHOPPING_AP, SI_ULTRAASSISTANT_SHOPPING_AP_TOOLTIP, shoppingOff),
+    }
+    for _, preset in ipairs(Repair.PRESETS) do
+        local group = { "shopping", "presets", preset.key }
+        shopping[#shopping + 1] = bind.Checkbox(group, "enabled", preset.nameId, nil, shoppingOff)
+        shopping[#shopping + 1] = bind.Slider(group, "amount", SI_ULTRAASSISTANT_REPAIR_BUY_AMOUNT, SI_ULTRAASSISTANT_REPAIR_BUY_AMOUNT_TOOLTIP, 0, 200, 1,
+                { disabledBy = function() return not GetSettings().shopping.enabled or not GetSettings().shopping.presets[preset.key].enabled end })
+    end
+    shopping[#shopping + 1] = { type = "button", name = GetString(SI_ULTRAASSISTANT_SHOPPING_SHOW), func = Repair.PrintShoppingList, width = "half" }
 
     Menu.AddSubmenu(controls, SI_ULTRAASSISTANT_REPAIR_MENU, {
         Menu.Header(SI_ULTRAASSISTANT_REPAIR_HEADER_MERCHANT),
         bind.Checkbox("merchant", "enabled", SI_ULTRAASSISTANT_REPAIR_MERCHANT_ENABLED, SI_ULTRAASSISTANT_REPAIR_MERCHANT_ENABLED_TOOLTIP),
         bind.Slider("merchant", "conditionBelow", SI_ULTRAASSISTANT_REPAIR_MERCHANT_CONDITION, SI_ULTRAASSISTANT_REPAIR_MERCHANT_CONDITION_TOOLTIP, 1, 100, 1, { disabledBy = "merchant" }),
         bind.Checkbox("merchant", "includeBackpack", SI_ULTRAASSISTANT_REPAIR_MERCHANT_BACKPACK, nil, { disabledBy = "merchant" }),
-
-        Menu.Header(SI_ULTRAASSISTANT_REPAIR_HEADER_BUY),
-        bind.Checkbox("buyRepairKits", "enabled", SI_ULTRAASSISTANT_REPAIR_BUY_KITS, SI_ULTRAASSISTANT_REPAIR_BUY_KITS_TOOLTIP),
-        bind.Slider("buyRepairKits", "amount", SI_ULTRAASSISTANT_REPAIR_BUY_AMOUNT, SI_ULTRAASSISTANT_REPAIR_BUY_AMOUNT_TOOLTIP, 1, 100, 1, { disabledBy = "buyRepairKits" }),
-        bind.Checkbox("buyBridgeKits", "enabled", SI_ULTRAASSISTANT_REPAIR_BUY_BRIDGE_KITS, SI_ULTRAASSISTANT_REPAIR_BUY_BRIDGE_KITS_TOOLTIP),
-        bind.Slider("buyBridgeKits", "amount", SI_ULTRAASSISTANT_REPAIR_BUY_AMOUNT, SI_ULTRAASSISTANT_REPAIR_BUY_AMOUNT_TOOLTIP, 1, 100, 1, { disabledBy = "buyBridgeKits" }),
 
         Menu.Header(SI_ULTRAASSISTANT_REPAIR_HEADER_KITS),
         bind.Checkbox("repairKits", "enabled", SI_ULTRAASSISTANT_REPAIR_KITS_ENABLED, SI_ULTRAASSISTANT_REPAIR_KITS_ENABLED_TOOLTIP, updateEvents),
@@ -302,4 +385,5 @@ function Repair:BuildMenu(controls)
         bind.Checkbox("soulGems", "useCrownGems", SI_ULTRAASSISTANT_REPAIR_GEMS_CROWN, nil, { disabledBy = "soulGems" }),
         bind.Slider("soulGems", "lowWarning", SI_ULTRAASSISTANT_REPAIR_LOW_WARNING, SI_ULTRAASSISTANT_REPAIR_LOW_WARNING_TOOLTIP, 0, 50, 1, { disabledBy = "soulGems" }),
     })
+    Menu.AddSubmenu(controls, SI_ULTRAASSISTANT_SHOPPING_MENU, shopping)
 end

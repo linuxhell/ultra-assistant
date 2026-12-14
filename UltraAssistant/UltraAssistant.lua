@@ -23,6 +23,25 @@ end
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Slash command
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Primary house
+
+function UA.GoHome()
+    local houseId = GetHousingPrimaryHouse()
+    if houseId == 0 then
+        Utils.PrintAlways(SI_ULTRAASSISTANT_CHAT_NO_PRIMARY_HOUSE)
+        return
+    end
+    RequestJumpToHouse(houseId, UA.settings.General.jumpOutside)
+end
+
+local function OnPlayerActivated()
+    Events.Unregister("Welcome", EVENT_PLAYER_ACTIVATED)
+    if UA.settings.General.welcomeMessage then
+        Utils.Print(SI_ULTRAASSISTANT_CHAT_WELCOME, UA.version)
+    end
+end
+
 local function PrintHelp()
     Utils.PrintAlways(SI_ULTRAASSISTANT_SLASH_HELP)
 end
@@ -32,6 +51,8 @@ local SLASH_ACTIONS = {
     help = PrintHelp,
     junk = function() UA.Junk.PrintPermanentJunkList() end,
     bank = function() UA.Banking.PrintRules() end,
+    shop = function() UA.Repair.PrintShoppingList() end,
+    home = function() UA.GoHome() end,
     debug = function()
         UA.isDebugEnabled = not UA.isDebugEnabled
         Utils.PrintAlways(UA.isDebugEnabled and SI_ULTRAASSISTANT_SLASH_DEBUG_ON or SI_ULTRAASSISTANT_SLASH_DEBUG_OFF)
@@ -58,6 +79,7 @@ local function Initialize()
 
     UA.Menu.Create()
     UA.ContextMenu.Register()
+    Events.Register("Welcome", EVENT_PLAYER_ACTIVATED, OnPlayerActivated)
     SLASH_COMMANDS["/ua"] = OnSlashCommand
     SLASH_COMMANDS["/ultraassistant"] = OnSlashCommand
 end

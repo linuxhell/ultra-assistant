@@ -34,10 +34,44 @@ function ContextMenu.GetEntries(bagId, slotIndex)
                 or SI_ULTRAASSISTANT_CONTEXT_ADD_PERMANENT_JUNK),
         callback = function() UA.Junk.TogglePermanentJunk(bagId, slotIndex) end,
     }
+
+    -- shopping list
+    entries[#entries + 1] = { label = "-", callback = function() end }
+    local stock = UA.Repair.GetStockAmount(itemId)
+    entries[#entries + 1] = {
+        label = stock and zo_strformat(GetString(SI_ULTRAASSISTANT_CONTEXT_EDIT_STOCK), stock) or GetString(SI_ULTRAASSISTANT_CONTEXT_ADD_STOCK),
+        callback = function() UA.StockDialog.Show(bagId, slotIndex) end,
+    }
+    if stock then
+        entries[#entries + 1] = {
+            label = GetString(SI_ULTRAASSISTANT_CONTEXT_REMOVE_STOCK),
+            callback = function() UA.Repair.SetStock(bagId, slotIndex, nil) end,
+        }
+    end
+
+    -- food / drink and other long buffs (only for items in the backpack, which can be used)
+    local Consume = UA.Consume
+    local buffKey = bagId == BAG_BACKPACK and ((Consume.IsFood(bagId, slotIndex) and Consume.BUFF_FOOD)
+            or (Consume.IsEffectItem(bagId, slotIndex) and Consume.BUFF_EFFECT))
+    if buffKey then
+        entries[#entries + 1] = { label = "-", callback = function() end }
+        if Consume.GetChosenItemId(buffKey) == itemId then
+            entries[#entries + 1] = {
+                label = GetString(SI_ULTRAASSISTANT_CONTEXT_STOP_BUFF),
+                callback = function() Consume.StopBuff(buffKey) end,
+            }
+        else
+            entries[#entries + 1] = {
+                label = GetString(buffKey == Consume.BUFF_FOOD and SI_ULTRAASSISTANT_CONTEXT_CHOOSE_FOOD or SI_ULTRAASSISTANT_CONTEXT_CHOOSE_EFFECT),
+                callback = function() Consume.ChooseBuffItem(buffKey, bagId, slotIndex) end,
+            }
+        end
+    end
     return entries
 end
 
 function ContextMenu.Register()
+    UA.StockDialog.Register()
     LibCustomMenu:RegisterContextMenu(function(inventorySlot)
         local entries = ContextMenu.GetEntries(ZO_Inventory_GetBagAndIndex(inventorySlot))
         if entries then

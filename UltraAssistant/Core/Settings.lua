@@ -10,6 +10,8 @@ UA.Settings = Settings
 
 local GENERAL_DEFAULTS = {
     silentMode = false,
+    welcomeMessage = true,
+    jumpOutside = false,
 }
 
 local function BuildDefaults()
@@ -34,6 +36,9 @@ function Settings.Load()
     -- things the add-on remembers (not settings, so not part of import / export)
     UA.data = ZO_SavedVars:NewAccountWide(UA.savedVariablesName, UA.savedVariablesVersion, "Data",
             { storedCounts = { house = {}, guild = {} } }, worldName)
+    -- things remembered per character (by character id), e.g. the chosen food
+    UA.characterData = ZO_SavedVars:NewCharacterIdSettings(UA.savedVariablesName, UA.savedVariablesVersion, "CharacterData",
+            { consume = { buffs = {} } }, worldName)
 
     if character.useCharacterSettings then
         -- first time: start with a copy of the account settings

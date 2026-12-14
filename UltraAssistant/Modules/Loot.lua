@@ -2,16 +2,23 @@ local UA = UltraAssistant
 local Utils, Events = UA.Utils, UA.Events
 
 -- Loot
---   notifications: tells you about new unknown recipes, motifs, scribing items, researchable traits
---                  and set pieces you have not collected yet
---   auto loot:     loots the loot window for you and leaves recipes, scribing items and furnishings
---                  behind when they are worth less than a price you choose (Tamriel Trade Centre)
+--   notifications: unknown recipes, plans, motifs, style pages, scribing items, researchable traits, uncollected set pieces
+--   new items:     learn unknown recipes / plans / motifs / style pages / scripts / grimoires, bind uncollected set pieces,
+--                  fillet common fish, combine fragments, mark known ones as junk, warn when the backpack runs full
+--   auto loot:     loots for you and leaves recipes, scribing items and furnishings behind when they are worth less
+--                  than a price you choose (Tamriel Trade Centre)
 local Loot = UA:RegisterModule({
     name = "Loot",
     defaults = {
-        notify = { recipes = true, motifs = true, scribing = true, researchable = true, setCollection = true },
+        notify = { recipes = true, motifs = true, stylePages = true, scribing = true, researchable = true, setCollection = true },
+        learn = { recipes = false, furnishingPlans = false, motifs = false, stylePages = false, scripts = false, grimoires = false },
+        junkKnown = { recipes = false, furnishingPlans = false, motifs = false, stylePages = false, scripts = false, grimoires = false,
+                      keepForOtherCharacters = true },
+        other = { bindUncollected = false, filletFish = false, combineFragments = false },
+        space = { warning = true, threshold = 10 },
         autoLoot = { enabled = false, stolen = false, closeWindow = true, showLeftBehind = true, gameAutoLootTurnedOff = false },
         priceFilter = { recipes = 0, scribing = 0, furnishings = 0, keepUnknown = true, keepWithoutPrice = true },
+        icons = { enabled = true, unknown = true, known = false, setCollection = true, companion = true, size = 24, offsetX = 0 },
     },
 })
 
@@ -26,21 +33,46 @@ local CATEGORY_BY_ITEM_TYPE = {
     [ITEMTYPE_FURNISHING] = Loot.CATEGORY_FURNISHINGS,
 }
 
+local FISHING_QUEST_ID = 7469 -- while this quest is active, fish are kept
+local QUEUE_TICK_MS = 1000
+
 local function GetSettings()
     return UA.settings.Loot
 end
 
--- Is the recipe / motif / scribing item known? nil when "known" does not apply to the item.
-local function IsKnown(itemLink, itemType)
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Knowledge (no other game calls than the "is it known" questions)
+
+-- Learnable kind of an item: "recipes", "furnishingPlans", "motifs", "stylePages", "scripts", "grimoires" or nil
+function Loot.GetLearnKind(itemType, specializedItemType)
     if itemType == ITEMTYPE_RECIPE then
-        return IsItemLinkRecipeKnown(itemLink)
-    elseif itemType == ITEMTYPE_RACIAL_STYLE_MOTIF then
-        return IsItemLinkBookKnown(itemLink)
-    elseif itemType == ITEMTYPE_CRAFTED_ABILITY_SCRIPT then
-        return IsCraftedAbilityScriptUnlocked(GetItemLinkItemUseReferenceId(itemLink))
-    elseif itemType == ITEMTYPE_CRAFTED_ABILITY then
-        return IsCraftedAbilityUnlocked(GetItemLinkItemUseReferenceId(itemLink))
+        if specializedItemType == SPECIALIZED_ITEMTYPE_RECIPE_PROVISIONING_STANDARD_FOOD
+                or specializedItemType == SPECIALIZED_ITEMTYPE_RECIPE_PROVISIONING_STANDARD_DRINK then
+            return "recipes"
+        end
+        return "furnishingPlans"
     end
+    if itemType == ITEMTYPE_RACIAL_STYLE_MOTIF then return "motifs" end
+    if specializedItemType ~= nil and (specializedItemType == SPECIALIZED_ITEMTYPE_CONTAINER_STYLE_PAGE
+            or specializedItemType == SPECIALIZED_ITEMTYPE_COLLECTIBLE_STYLE_PAGE) then
+        return "stylePages"
+    end
+    if itemType == ITEMTYPE_CRAFTED_ABILITY_SCRIPT then return "scripts" end
+    if itemType == ITEMTYPE_CRAFTED_ABILITY then return "grimoires" end
+end
+
+-- Is the item known? nil when "known" does not apply to it.
+function Loot.IsKnown(itemLink, learnKind)
+    if learnKind == "recipes" or learnKind == "furnishingPlans" then return IsItemLinkRecipeKnown(itemLink) end
+    if learnKind == "motifs" then return IsItemLinkBookKnown(itemLink) end
+    if learnKind == "stylePages" then return IsCollectibleUnlocked(GetItemLinkContainerCollectibleId(itemLink)) end
+    if learnKind == "scripts" then return IsCraftedAbilityScriptUnlocked(GetItemLinkItemUseReferenceId(itemLink)) end
+    if learnKind == "grimoires" then return IsCraftedAbilityUnlocked(GetItemLinkItemUseReferenceId(itemLink)) end
+end
+
+local function GetLearnKindOfLink(itemLink)
+    local itemType, specializedItemType = GetItemLinkItemType(itemLink)
+    return Loot.GetLearnKind(itemType, specializedItemType)
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -87,12 +119,16 @@ local function OnLootUpdated()
     for lootIndex = 1, GetNumLootItems() do
         local lootId, _, _, _, _, _, isQuest, isStolen, lootType = GetLootItemInfo(lootIndex)
         local itemLink = GetLootItemLink(lootId, LINK_STYLE_BRACKETS)
-        local itemType = lootType == LOOT_TYPE_ITEM and GetItemLinkItemType(itemLink) or ITEMTYPE_NONE
+        local itemType, isKnown = ITEMTYPE_NONE, nil
+        if lootType == LOOT_TYPE_ITEM then
+            itemType = GetItemLinkItemType(itemLink)
+            isKnown = Loot.IsKnown(itemLink, GetLearnKindOfLink(itemLink)) -- false must stay false (unknown), not become nil
+        end
         local entry = {
             itemType = itemType,
             isQuest = isQuest or lootType == LOOT_TYPE_QUEST_ITEM,
             isStolen = isStolen,
-            isKnown = IsKnown(itemLink, itemType),
+            isKnown = isKnown,
             price = CATEGORY_BY_ITEM_TYPE[itemType] and UA.TTC.GetPrice(itemLink),
         }
         if Loot.ShouldTake(entry, settings) then
@@ -108,14 +144,12 @@ local function OnLootUpdated()
         LootItemById(lootId)
     end
 
-    if #leftBehind > 0 then
-        if settings.autoLoot.showLeftBehind then
-            for _, item in ipairs(leftBehind) do
-                if item.price then
-                    Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_LEFT_BEHIND_PRICE, item.link, Utils.FormatGold(zo_round(item.price)))
-                else
-                    Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_LEFT_BEHIND, item.link)
-                end
+    if #leftBehind > 0 and settings.autoLoot.showLeftBehind then
+        for _, item in ipairs(leftBehind) do
+            if item.price then
+                Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_LEFT_BEHIND_PRICE, item.link, Utils.FormatGold(zo_round(item.price)))
+            else
+                Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_LEFT_BEHIND, item.link)
             end
         end
     end
@@ -146,52 +180,178 @@ local function UpdateGameAutoLoot(isOurAutoLootEnabled)
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- Notifications for new items
+-- Using items when the moment is right (learning, filleting, combining, binding are not allowed in combat,
+-- while mounted or swimming, or with a menu open)
 
-local function OnNewItem(_, bagId, slotIndex)
-    local notify = GetSettings().notify
+local queue = {} -- list of { bagId, slotIndex, itemId, action }
+
+local function IsHudShowing()
+    return SCENE_MANAGER:IsShowing("hud") or SCENE_MANAGER:IsShowing("hudui")
+end
+
+local function CanUseItemsNow(action)
+    if IsUnitInCombat("player") or IsUnitDead("player") or IsMounted() or IsUnitSwimming("player") or not IsHudShowing() then
+        return false
+    end
+    if action == "combine" then
+        return not IsPlayerMoving() and not IsPlayerInAvAWorld() and not IsActiveWorldBattleground()
+    end
+    return true
+end
+
+local function IsFishingQuestActive()
+    for questIndex = 1, MAX_JOURNAL_QUESTS do
+        if IsValidQuestIndex(questIndex) and GetJournalQuestId(questIndex) == FISHING_QUEST_ID then return true end
+    end
+    return false
+end
+
+local function HideMotifBook()
+    Events.Unregister("LootHideBook", EVENT_SHOW_BOOK)
+    SCENE_MANAGER:ShowBaseScene()
+end
+
+local function BindItemSafely(bagId, slotIndex)
+    if IsProtectedFunction("BindItem") then
+        CallSecureProtected("BindItem", bagId, slotIndex)
+    else
+        BindItem(bagId, slotIndex)
+    end
+end
+
+local ProcessQueue
+
+local function RunEntry(entry)
+    local bagId, slotIndex = entry.bagId, entry.slotIndex
+    if GetItemId(bagId, slotIndex) ~= entry.itemId then return end -- moved or gone
     local itemLink = Utils.GetItemLink(bagId, slotIndex)
-    local itemType = GetItemLinkItemType(itemLink)
-
-    if itemType == ITEMTYPE_RECIPE then
-        if notify.recipes and not IsKnown(itemLink, itemType) then
-            Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_UNKNOWN_RECIPE, itemLink)
+    if entry.action == "learn" then
+        if Loot.IsKnown(itemLink, GetLearnKindOfLink(itemLink)) then return end
+        if GetItemType(bagId, slotIndex) == ITEMTYPE_RACIAL_STYLE_MOTIF then
+            Events.Register("LootHideBook", EVENT_SHOW_BOOK, HideMotifBook)
         end
-    elseif itemType == ITEMTYPE_RACIAL_STYLE_MOTIF then
-        if notify.motifs and not IsKnown(itemLink, itemType) then
-            Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_UNKNOWN_MOTIF, itemLink)
+        if Utils.UseItem(bagId, slotIndex) then Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_LEARNED, itemLink) end
+    elseif entry.action == "fillet" then
+        if Utils.UseItem(bagId, slotIndex) then Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_FILLETED, itemLink) end
+    elseif entry.action == "combine" then
+        local collectibleId = GetItemLinkContainerCollectibleId(itemLink)
+        local combinationId = GetCollectibleReferenceId(collectibleId)
+        if CanCombinationFragmentBeUnlocked(collectibleId) and CheckPlayerCanPerformCombinationAndWarn(combinationId) then
+            if Utils.UseItem(bagId, slotIndex) then Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_COMBINED, itemLink) end
         end
-    elseif itemType == ITEMTYPE_CRAFTED_ABILITY_SCRIPT or itemType == ITEMTYPE_CRAFTED_ABILITY then
-        if notify.scribing and not IsKnown(itemLink, itemType) then
-            Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_UNKNOWN_SCRIBING, itemLink)
-        end
-    elseif itemType == ITEMTYPE_WEAPON or itemType == ITEMTYPE_ARMOR then
-        if notify.setCollection and IsItemLinkSetCollectionPiece(itemLink)
-                and not IsItemSetCollectionPieceUnlocked(GetItemLinkItemId(itemLink)) then
-            Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_SET_COLLECTION, itemLink)
-        end
-        if notify.researchable and CanItemLinkBeTraitResearched(itemLink) then
-            local traitType = GetItemLinkTraitInfo(itemLink)
-            Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_RESEARCHABLE, itemLink, GetString("SI_ITEMTRAITTYPE", traitType))
+    elseif entry.action == "bind" then
+        if not IsItemBound(bagId, slotIndex) then
+            BindItemSafely(bagId, slotIndex)
+            Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_BOUND, itemLink)
         end
     end
+end
+
+ProcessQueue = function()
+    local entry = queue[1]
+    if not entry then
+        EVENT_MANAGER:UnregisterForUpdate(UA.name .. "_LootQueue")
+        return
+    end
+    if not CanUseItemsNow(entry.action) then return end -- try again next tick
+    table.remove(queue, 1)
+    RunEntry(entry)
+end
+
+local function Enqueue(bagId, slotIndex, action)
+    queue[#queue + 1] = { bagId = bagId, slotIndex = slotIndex, itemId = GetItemId(bagId, slotIndex), action = action }
+    EVENT_MANAGER:UnregisterForUpdate(UA.name .. "_LootQueue")
+    EVENT_MANAGER:RegisterForUpdate(UA.name .. "_LootQueue", QUEUE_TICK_MS, ProcessQueue)
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- New items
+
+local NOTIFY_TEXT = {
+    recipes = SI_ULTRAASSISTANT_LOOT_CHAT_UNKNOWN_RECIPE, furnishingPlans = SI_ULTRAASSISTANT_LOOT_CHAT_UNKNOWN_RECIPE,
+    motifs = SI_ULTRAASSISTANT_LOOT_CHAT_UNKNOWN_MOTIF, stylePages = SI_ULTRAASSISTANT_LOOT_CHAT_UNKNOWN_STYLE_PAGE,
+    scripts = SI_ULTRAASSISTANT_LOOT_CHAT_UNKNOWN_SCRIBING, grimoires = SI_ULTRAASSISTANT_LOOT_CHAT_UNKNOWN_SCRIBING,
+}
+local NOTIFY_SETTING = {
+    recipes = "recipes", furnishingPlans = "recipes", motifs = "motifs", stylePages = "stylePages", scripts = "scribing", grimoires = "scribing",
+}
+
+local function HandleLearnable(bagId, slotIndex, itemLink, learnKind)
+    local settings = GetSettings()
+    local isKnown = Loot.IsKnown(itemLink, learnKind)
+    if isKnown then
+        local isNeededElsewhere = settings.junkKnown.keepForOtherCharacters and UA.CharacterKnowledge.IsNeededByAnotherCharacter(itemLink)
+        if settings.junkKnown[learnKind] and not isNeededElsewhere and CanItemBeMarkedAsJunk(bagId, slotIndex) and not IsItemJunk(bagId, slotIndex)
+                and not IsItemPlayerLocked(bagId, slotIndex) and not UA.FCOIS.IsSellLocked(bagId, slotIndex) then
+            SetItemIsJunk(bagId, slotIndex, true)
+            Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_KNOWN_JUNK, itemLink)
+        end
+        return
+    end
+    if settings.learn[learnKind] then
+        Enqueue(bagId, slotIndex, "learn")
+    elseif settings.notify[NOTIFY_SETTING[learnKind]] then
+        Utils.Print(NOTIFY_TEXT[learnKind], itemLink)
+    end
+end
+
+local lastFreeSlotsWarned
+
+local function CheckBackpackSpace()
+    local space = GetSettings().space
+    if not space.warning then return end
+    local freeSlots = GetNumBagFreeSlots(BAG_BACKPACK)
+    if freeSlots <= space.threshold and freeSlots ~= lastFreeSlotsWarned then
+        lastFreeSlotsWarned = freeSlots
+        Utils.Print(freeSlots == 0 and SI_ULTRAASSISTANT_LOOT_CHAT_BACKPACK_FULL or SI_ULTRAASSISTANT_LOOT_CHAT_BACKPACK_LOW, freeSlots)
+    elseif freeSlots > space.threshold then
+        lastFreeSlotsWarned = nil
+    end
+end
+
+local function OnNewItem(_, bagId, slotIndex)
+    if GetItemId(bagId, slotIndex) == 0 then return end -- already destroyed by another rule
+    local settings = GetSettings()
+    local itemLink = Utils.GetItemLink(bagId, slotIndex)
+    local itemType, specializedItemType = GetItemType(bagId, slotIndex)
+    local learnKind = Loot.GetLearnKind(itemType, specializedItemType)
+
+    if learnKind then
+        HandleLearnable(bagId, slotIndex, itemLink, learnKind)
+    elseif itemType == ITEMTYPE_WEAPON or itemType == ITEMTYPE_ARMOR then
+        local isUncollected = IsItemLinkSetCollectionPiece(itemLink) and not IsItemSetCollectionPieceUnlocked(GetItemLinkItemId(itemLink))
+        if isUncollected then
+            if settings.other.bindUncollected then
+                Enqueue(bagId, slotIndex, "bind")
+            elseif settings.notify.setCollection then
+                Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_SET_COLLECTION, itemLink)
+            end
+        end
+        if settings.notify.researchable and CanItemLinkBeTraitResearched(itemLink) then
+            Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_RESEARCHABLE, itemLink, GetString("SI_ITEMTRAITTYPE", GetItemLinkTraitInfo(itemLink)))
+        end
+    elseif itemType == ITEMTYPE_FISH then
+        if settings.other.filletFish and GetItemFunctionalQuality(bagId, slotIndex) == ITEM_FUNCTIONAL_QUALITY_NORMAL
+                and not IsFishingQuestActive() then
+            Enqueue(bagId, slotIndex, "fillet")
+        end
+    elseif settings.other.combineFragments and GetItemLinkItemUseType(itemLink) == ITEM_USE_TYPE_COMBINATION then
+        local collectibleId = GetItemLinkContainerCollectibleId(itemLink)
+        if collectibleId ~= 0 and GetCollectibleReferenceId(collectibleId) ~= 0 and not IsCollectibleOwnedByDefId(collectibleId) then
+            Enqueue(bagId, slotIndex, "combine")
+        end
+    end
+    CheckBackpackSpace()
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Setup
 
-local function IsAnyNotificationOn()
-    for _, isOn in pairs(GetSettings().notify) do
-        if isOn then return true end
-    end
-    return false
-end
-
 function Loot.UpdateEventRegistrations()
     local isAutoLootOn = GetSettings().autoLoot.enabled
     Events.SetRegistered(isAutoLootOn, "LootUpdated", EVENT_LOOT_UPDATED, OnLootUpdated)
     Events.SetRegistered(isAutoLootOn, "LootClosed", EVENT_LOOT_CLOSED, OnLootClosed)
-    Events.SetRegistered(IsAnyNotificationOn(), "LootNewItem", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnNewItem,
+    Events.Register("LootNewItem", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnNewItem,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
             REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT,
             REGISTER_FILTER_IS_NEW_ITEM, true)
@@ -199,27 +359,51 @@ end
 
 function Loot:Initialize()
     Loot.UpdateEventRegistrations()
+    Loot.Icons.Initialize()
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Settings menu
 
+local LEARN_KINDS = {
+    { "recipes", SI_ULTRAASSISTANT_LOOT_KIND_RECIPES }, { "furnishingPlans", SI_ULTRAASSISTANT_LOOT_KIND_PLANS },
+    { "motifs", SI_ULTRAASSISTANT_LOOT_KIND_MOTIFS }, { "stylePages", SI_ULTRAASSISTANT_LOOT_KIND_STYLE_PAGES },
+    { "scripts", SI_ULTRAASSISTANT_LOOT_KIND_SCRIPTS }, { "grimoires", SI_ULTRAASSISTANT_LOOT_KIND_GRIMOIRES },
+}
+
 function Loot:BuildMenu(controls)
     local Menu = UA.Menu
     local bind = Menu.Binder("Loot")
-    local updateEvents = { onChange = Loot.UpdateEventRegistrations }
     local autoLootOff = { disabledBy = "autoLoot" }
     local function PriceSlider(key, nameId)
         return bind.Slider("priceFilter", key, nameId, SI_ULTRAASSISTANT_LOOT_PRICE_TOOLTIP, 0, 100000, 50, autoLootOff)
     end
-
-    Menu.AddSubmenu(controls, SI_ULTRAASSISTANT_LOOT_MENU, {
+    local list = {
         Menu.Header(SI_ULTRAASSISTANT_LOOT_HEADER_NOTIFY),
-        bind.Checkbox("notify", "recipes", SI_ULTRAASSISTANT_LOOT_NOTIFY_RECIPES, nil, updateEvents),
-        bind.Checkbox("notify", "motifs", SI_ULTRAASSISTANT_LOOT_NOTIFY_MOTIFS, nil, updateEvents),
-        bind.Checkbox("notify", "scribing", SI_ULTRAASSISTANT_LOOT_NOTIFY_SCRIBING, nil, updateEvents),
-        bind.Checkbox("notify", "researchable", SI_ULTRAASSISTANT_LOOT_NOTIFY_RESEARCHABLE, nil, updateEvents),
-        bind.Checkbox("notify", "setCollection", SI_ULTRAASSISTANT_LOOT_NOTIFY_SET_COLLECTION, nil, updateEvents),
+        bind.Checkbox("notify", "recipes", SI_ULTRAASSISTANT_LOOT_NOTIFY_RECIPES),
+        bind.Checkbox("notify", "motifs", SI_ULTRAASSISTANT_LOOT_NOTIFY_MOTIFS),
+        bind.Checkbox("notify", "stylePages", SI_ULTRAASSISTANT_LOOT_NOTIFY_STYLE_PAGES),
+        bind.Checkbox("notify", "scribing", SI_ULTRAASSISTANT_LOOT_NOTIFY_SCRIBING),
+        bind.Checkbox("notify", "researchable", SI_ULTRAASSISTANT_LOOT_NOTIFY_RESEARCHABLE),
+        bind.Checkbox("notify", "setCollection", SI_ULTRAASSISTANT_LOOT_NOTIFY_SET_COLLECTION),
+        Menu.Header(SI_ULTRAASSISTANT_LOOT_HEADER_LEARN),
+        Menu.Description(SI_ULTRAASSISTANT_LOOT_LEARN_DESCRIPTION),
+    }
+    for _, kind in ipairs(LEARN_KINDS) do list[#list + 1] = bind.Checkbox("learn", kind[1], kind[2]) end
+    list[#list + 1] = Menu.Header(SI_ULTRAASSISTANT_LOOT_HEADER_JUNK_KNOWN)
+    list[#list + 1] = Menu.Description(SI_ULTRAASSISTANT_LOOT_JUNK_KNOWN_DESCRIPTION)
+    for _, kind in ipairs(LEARN_KINDS) do list[#list + 1] = bind.Checkbox("junkKnown", kind[1], kind[2]) end
+    list[#list + 1] = bind.Checkbox("junkKnown", "keepForOtherCharacters", SI_ULTRAASSISTANT_LOOT_KEEP_FOR_OTHERS, SI_ULTRAASSISTANT_LOOT_KEEP_FOR_OTHERS_TOOLTIP,
+            { disabledBy = function() return not UA.CharacterKnowledge.IsInstalled() end })
+
+    local rest = {
+        Menu.Header(SI_ULTRAASSISTANT_LOOT_HEADER_OTHER),
+        bind.Checkbox("other", "bindUncollected", SI_ULTRAASSISTANT_LOOT_BIND, SI_ULTRAASSISTANT_LOOT_BIND_TOOLTIP),
+        bind.Checkbox("other", "filletFish", SI_ULTRAASSISTANT_LOOT_FILLET, SI_ULTRAASSISTANT_LOOT_FILLET_TOOLTIP),
+        bind.Checkbox("other", "combineFragments", SI_ULTRAASSISTANT_LOOT_COMBINE, SI_ULTRAASSISTANT_LOOT_COMBINE_TOOLTIP),
+        Menu.Header(SI_ULTRAASSISTANT_LOOT_HEADER_SPACE),
+        bind.Checkbox("space", "warning", SI_ULTRAASSISTANT_LOOT_SPACE_WARNING),
+        bind.Slider("space", "threshold", SI_ULTRAASSISTANT_LOOT_SPACE_THRESHOLD, nil, 0, 50, 1, { disabledBy = function() return not GetSettings().space.warning end }),
 
         Menu.Header(SI_ULTRAASSISTANT_LOOT_HEADER_AUTO_LOOT),
         Menu.Description(SI_ULTRAASSISTANT_LOOT_AUTO_LOOT_DESCRIPTION),
@@ -247,5 +431,8 @@ function Loot:BuildMenu(controls)
         PriceSlider("furnishings", SI_ULTRAASSISTANT_LOOT_PRICE_FURNISHINGS),
         bind.Checkbox("priceFilter", "keepUnknown", SI_ULTRAASSISTANT_LOOT_PRICE_KEEP_UNKNOWN, SI_ULTRAASSISTANT_LOOT_PRICE_KEEP_UNKNOWN_TOOLTIP, autoLootOff),
         bind.Checkbox("priceFilter", "keepWithoutPrice", SI_ULTRAASSISTANT_LOOT_PRICE_KEEP_NO_PRICE, SI_ULTRAASSISTANT_LOOT_PRICE_KEEP_NO_PRICE_TOOLTIP, autoLootOff),
-    })
+    }
+    for _, control in ipairs(rest) do list[#list + 1] = control end
+    if Loot.Icons then Loot.Icons.AddMenuControls(list, bind) end
+    Menu.AddSubmenu(controls, SI_ULTRAASSISTANT_LOOT_MENU, list)
 end

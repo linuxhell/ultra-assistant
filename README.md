@@ -1,55 +1,86 @@
 # Ultra Assistant
 
-An add-on for The Elder Scrolls Online that takes care of repairs, junk, banking and loot for you.
-Every part can be switched on or off, and every option sits in its own category of the settings
-(**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
+An add-on for The Elder Scrolls Online that takes care of junk, stolen items, banking, loot, repairs, shopping,
+crafting stations and consumables for you. Every part can be switched on or off, and every option sits in its own
+category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 
 ## Features
 
 ### Repair
 - **At merchants:** repairs damaged equipped items with gold (optionally the backpack too), below a condition you choose.
-- **Buy at merchants:** keeps a chosen amount of Repair Kits, and of Bridge and Milegate Repair Kits (Cyrodiil), in your backpack.
 - **Repair kits:** repairs equipped items with a kit when they get too damaged, but only out of combat and alive. Normal kits are used before crown kits, and group kits are never used.
 - **Soul gems:** recharges equipped weapons with filled soul gems, normal ones before crown ones.
 - Warns you when kits or soul gems run low.
 
+### Shopping
+- Keeps a chosen amount of Repair Kits, Bridge and Milegate Repair Kits, filled and empty soul gems and lockpicks in your backpack.
+- **Any other item** (siege weapons, food, potions, ...): right-click it > *Ultra Assistant* > *Keep in stock...* and type the amount. Every merchant that sells it fills it up.
+- Gold only, or also Alliance Points (siege merchants in Cyrodiil), as you choose. `/ua shop` shows the list.
+
 ### Junk
-- **Rules for new items, separately for stolen and not stolen items:** trash, treasures, glyphs, and weapons / armor / jewelry up to a quality, with one limit for items **with** a trait and another for items **without** a trait; ornate and intricate items.
-- **Other stolen items:** materials, improvement materials, runes, glyphs, ingredients, potions, food, recipes, motifs, furnishings, soul gems, lockpicks, tools, trophies, containers, bait.
-- **Exceptions:** keep set items, items with a trait you can still research, and set pieces you have not collected yet.
+- **Quality × trait grid** for weapons, armor and jewelry: for every quality (normal to legendary) choose *Keep*, *Without trait*, *With trait* or *With or without trait*, plus a **maximum value** slider.
+- Trash, treasures, items the game marks as "sell to a merchant", glyphs by quality, ornate and intricate items.
+- **Exceptions:** set items, items with a trait you can still research, set pieces you have not collected yet.
   Crafted items, locked items and items protected by FCO ItemSaver are never touched.
   Items taken from the bank, the mail or a guild store, and items you buy, are left alone.
+- **Quest protections:** items wanted by Nibbles and Bits, Morsels and Pecks, A Matter of Leisure / Respect / Tributes, The Covetous Countess and the New Life Festival fishing quest are never marked, sold or destroyed. The Wabbajack and Nowhere keys are never touched.
 - **Companion items:** keep, mark as junk, or destroy new companion items up to a quality.
 - **Permanent junk:** a list of items that are always junk (right-click menu or key binding).
-- **Sell:** junk at merchants, and stolen junk at fences within their daily limit.
-- **Destroy instead of marking:** junk up to a value and quality, separately for stolen items.
+- **Sell** junk at merchants; **destroy** junk up to a value and quality instead of marking it.
 - **Keys** (*Controls > Ultra Assistant*): mark / unmark junk, permanent junk, destroy the item under the mouse (with a quality limit).
+
+### Stolen items & fence
+- **An action for each of 28 kinds** of stolen items: keep, launder, sell at the fence, or destroy.
+- Stolen weapons, armor and jewelry have their **own quality × trait grid** and value slider; stolen ornate / intricate items and glyphs too.
+- **At the fence:** shows the sales and launders left today, sells stolen junk and launders what you chose — within the daily limits and the gold you have. Pirharri the Smuggler only if you allow it.
+- The junk exceptions and the quest protections apply to stolen items as well.
 
 ### Banking
 - **Item rules from the right-click menu:** right-click an item > *Ultra Assistant* > *Banking rule*. Choose where to keep it (bank, house storage or one of your guild banks), how many, and tick *Destroy looted items above this amount* if you want.
-- **Deposits** happen when you open the bank, a house storage chest or the guild bank: existing stacks are filled first, junk and items protected by FCO ItemSaver stay in the backpack.
-- **Destroy above the amount:** when looting gets you above a rule's amount (counted in your backpack, bank and the rule's storage), only the looted part above it is destroyed right away. Items you take from a bank, the mail or a store are never destroyed.
+- **Categories:** 32 categories (crafting materials of every craft, style materials, trait stones, known / unknown recipes, motifs, style pages and scribing items, master and holiday writs, glyphs, potions, food, treasure maps, survey reports, fragments, intricate, ornate, furnishings, siege, soul gems, tools). For each one: *bank deposit / withdraw*, *house storage deposit / withdraw*, or *guild bank deposit* into the guild you choose.
+- Existing stacks are filled first; junk, stolen items and items protected by FCO ItemSaver stay in the backpack; bound items never go to a guild bank. The bank and the backpack are stacked afterwards.
+- **Destroy above the amount:** when looting gets you above a rule's amount (counted in your backpack, bank and the rule's storage), only the looted part above it is destroyed right away.
 - **Currencies:** keeps your gold, Alliance Points, Tel Var Stones and writ vouchers between a minimum and a maximum.
 
 ### Loot
-- **Notifications:** unknown recipes and furnishing plans, motifs, scribing scripts and grimoires, researchable traits, and set pieces you have not collected yet.
-- **Auto loot with a price filter (Tamriel Trade Centre):** takes the loot for you, but leaves recipes / furnishing plans, scribing scripts / grimoires and furnishings behind when TTC suggests less than your minimum price. Unknown ones and items without a price can always be taken. Quest items and currencies are always taken. Stolen items are only taken when you allow it.
+- **Notifications:** unknown recipes, furnishing plans, motifs, style pages, scribing scripts and grimoires, researchable traits, and set pieces you have not collected yet.
+- **Learn automatically** (each kind on its own) as soon as you are out of combat and no menu is open; the motif book is closed for you.
+- **Mark known ones as junk** — but not while another of your characters still needs them (with LibCharacterKnowledge).
+- **Bind** set pieces you have not collected, **fillet** common fish, **combine** fragments.
+- **Backpack warnings** when it is almost full.
+- **Icons** in the inventory, bank, house storage, guild bank and craft bag: unknown / known, uncollected set pieces, companion items.
+- **Auto loot with a price filter (Tamriel Trade Centre):** leaves recipes / furnishing plans, scribing scripts / grimoires and furnishings behind when TTC suggests less than your minimum price. Unknown ones and items without a price can always be taken. Quest items and currencies are always taken. Stolen items only when you allow it.
+
+### Crafting stations
+- **Research** traits you do not know (free research slots only).
+- **Refine** raw materials from the backpack and the craft bag.
+- **Deconstruct** weapons, armor and jewelry with their own quality × trait grid and value slider, glyphs by quality, ornate and intricate items; keep sets, researchable, uncollected and crafted items.
+- Leave the station when done, if you want.
+
+### Food, potions & poisons
+- **Food / drink and experience scrolls:** right-click the item > *Ultra Assistant* > *Keep this buff up*. Ultra Assistant renews the buff when it is about to run out (out of combat). Each character has its own choice.
+- **Potions:** a quickslot whose potions ran out during a fight is refilled after it (same potion, or another one).
+- **Poisons:** put back on your weapons after a fight.
+- The game does not let add-ons drink potions or use items during combat.
 
 ### General
 - Settings per account and server, or per character (by character ID, so a rename keeps them).
 - Import / export of all settings as text.
-- Silent mode (no chat messages).
+- Silent mode, welcome message, travel to your primary house (`/ua home` or a key).
 
 ## Requirements
 - [LibAddonMenu-2.0](https://www.esoui.com/downloads/info7-LibAddonMenu.html)
 - [LibCustomMenu](https://www.esoui.com/downloads/info1146-LibCustomMenu.html)
-- Optional: [Tamriel Trade Centre](https://www.esoui.com/downloads/info1245-TamrielTradeCentre.html) for the loot price filter,
-  [FCO ItemSaver](https://www.esoui.com/downloads/info630-FCOItemSaver.html) for item protection.
+- Optional: [Tamriel Trade Centre](https://www.esoui.com/downloads/info1245-TamrielTradeCentre.html) (loot price filter),
+  [FCO ItemSaver](https://www.esoui.com/downloads/info630-FCOItemSaver.html) (item protection),
+  LibCharacterKnowledge from [Character Knowledge](https://www.esoui.com/downloads/info2938-CharacterKnowledgeScribingMotifRecipeandFurnishingPlanTracker.html) (what your other characters still need).
 
 ## Chat commands
 - `/ua`: open the settings
 - `/ua junk`: show the permanent junk list
 - `/ua bank`: show the banking rules
+- `/ua shop`: show the shopping list
+- `/ua home`: travel to your primary house
 - `/ua help`: list the commands
 
 ## Installation
@@ -57,7 +88,7 @@ Copy the `UltraAssistant` folder into `Documents/Elder Scrolls Online/live/AddOn
 If you used an older Ultra Assistant (1.x), delete its folder first. Version 2 is a new add-on with new settings.
 
 ## Compared with Personal Assistant
-[PARITY.md](PARITY.md) lists every Personal Assistant feature and whether Ultra Assistant has it already or in which version it is planned.
+[PARITY.md](PARITY.md) lists every Personal Assistant feature next to Ultra Assistant's.
 
 ## Development
 The tests run the add-on in Lua 5.1 (the Lua version of the game) against a simulated game API:

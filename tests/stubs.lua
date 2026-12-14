@@ -42,6 +42,150 @@ for _, name in ipairs({
     "EVENT_OPEN_BANK", "EVENT_CLOSE_BANK", "EVENT_GUILD_BANK_ITEMS_READY", "EVENT_CLOSE_GUILD_BANK", "GUILD_PERMISSION_BANK_DEPOSIT",
     "ZO_COMBOBOX_SUPPRESS_UPDATE", "SI_DIALOG_CANCEL",
 }) do const(name) end
+
+-- every other game constant the add-on uses (checked against the game's UI source), one unique number each
+for _, name in ipairs({
+    "ACTION_NONE",
+    "ACTION_TYPE_ITEM",
+    "CRAFTING_TYPE_BLACKSMITHING",
+    "CRAFTING_TYPE_CLOTHIER",
+    "CRAFTING_TYPE_ENCHANTING",
+    "CRAFTING_TYPE_JEWELRYCRAFTING",
+    "CRAFTING_TYPE_WOODWORKING",
+    "CT_TEXTURE",
+    "CURRENCY_LOCATION_BANK",
+    "CURRENCY_LOCATION_CHARACTER",
+    "DIALOG_NEGATIVE",
+    "DIALOG_PRIMARY",
+    "DL_OVERLAY",
+    "EQUIP_TYPE_NECK",
+    "EQUIP_TYPE_RING",
+    "EVENT_ADD_ON_LOADED",
+    "EVENT_CLOSE_BANK",
+    "EVENT_CLOSE_GUILD_BANK",
+    "EVENT_CLOSE_STORE",
+    "EVENT_CRAFTING_STATION_INTERACT",
+    "EVENT_CRAFT_COMPLETED",
+    "EVENT_END_CRAFTING_STATION_INTERACT",
+    "EVENT_GUILD_BANK_ITEMS_READY",
+    "EVENT_INVENTORY_SINGLE_SLOT_UPDATE",
+    "EVENT_LOOT_CLOSED",
+    "EVENT_LOOT_UPDATED",
+    "EVENT_OPEN_BANK",
+    "EVENT_OPEN_FENCE",
+    "EVENT_OPEN_STORE",
+    "EVENT_PLAYER_ACTIVATED",
+    "EVENT_PLAYER_ALIVE",
+    "EVENT_PLAYER_COMBAT_STATE",
+    "EVENT_SELL_RECEIPT",
+    "EVENT_SHOW_BOOK",
+    "GAMEPLAY_ACTOR_CATEGORY_COMPANION",
+    "GUILD_PERMISSION_BANK_DEPOSIT",
+    "HOTBAR_CATEGORY_QUICKSLOT_WHEEL",
+    "INTERACTION_BANK",
+    "INTERACTION_CRAFT",
+    "INTERACTION_GUILDBANK",
+    "INTERACTION_TRADINGHOUSE",
+    "INTERACTION_VENDOR",
+    "INTERFACE_COLOR_TYPE_TEXT_COLORS",
+    "INTERFACE_TEXT_COLOR_DISABLED",
+    "INTERFACE_TEXT_COLOR_NORMAL",
+    "INVENTORY_UPDATE_REASON_DEFAULT",
+    "INVENTORY_UPDATE_REASON_DURABILITY_CHANGE",
+    "INVENTORY_UPDATE_REASON_ITEM_CHARGE",
+    "ITEMTYPE_ARMOR",
+    "ITEMTYPE_ARMOR_TRAIT",
+    "ITEMTYPE_AVA_REPAIR",
+    "ITEMTYPE_BLACKSMITHING_BOOSTER",
+    "ITEMTYPE_BLACKSMITHING_MATERIAL",
+    "ITEMTYPE_BLACKSMITHING_RAW_MATERIAL",
+    "ITEMTYPE_CLOTHIER_BOOSTER",
+    "ITEMTYPE_CLOTHIER_MATERIAL",
+    "ITEMTYPE_CLOTHIER_RAW_MATERIAL",
+    "ITEMTYPE_CONSUMABLE_ABILITY",
+    "ITEMTYPE_CONTAINER",
+    "ITEMTYPE_CONTAINER_CURRENCY",
+    "ITEMTYPE_CONTAINER_STACKABLE",
+    "ITEMTYPE_CRAFTED_ABILITY",
+    "ITEMTYPE_CRAFTED_ABILITY_SCRIPT",
+    "ITEMTYPE_CROWN_ITEM",
+    "ITEMTYPE_DRINK",
+    "ITEMTYPE_ENCHANTING_RUNE_ASPECT",
+    "ITEMTYPE_ENCHANTING_RUNE_ESSENCE",
+    "ITEMTYPE_ENCHANTING_RUNE_POTENCY",
+    "ITEMTYPE_ENCHANTMENT_BOOSTER",
+    "ITEMTYPE_FISH",
+    "ITEMTYPE_FLAVORING",
+    "ITEMTYPE_FOOD",
+    "ITEMTYPE_FURNISHING",
+    "ITEMTYPE_FURNISHING_MATERIAL",
+    "ITEMTYPE_GLYPH_ARMOR",
+    "ITEMTYPE_GLYPH_JEWELRY",
+    "ITEMTYPE_GLYPH_WEAPON",
+    "ITEMTYPE_INGREDIENT",
+    "ITEMTYPE_JEWELRYCRAFTING_BOOSTER",
+    "ITEMTYPE_JEWELRYCRAFTING_MATERIAL",
+    "ITEMTYPE_JEWELRYCRAFTING_RAW_BOOSTER",
+    "ITEMTYPE_JEWELRYCRAFTING_RAW_MATERIAL",
+    "ITEMTYPE_JEWELRY_RAW_TRAIT",
+    "ITEMTYPE_JEWELRY_TRAIT",
+    "ITEMTYPE_LOCKPICK",
+    "ITEMTYPE_LURE",
+    "ITEMTYPE_MASTER_WRIT",
+    "ITEMTYPE_NONE",
+    "ITEMTYPE_POISON",
+    "ITEMTYPE_POISON_BASE",
+    "ITEMTYPE_POTION",
+    "ITEMTYPE_POTION_BASE",
+    "ITEMTYPE_RACIAL_STYLE_MOTIF",
+    "ITEMTYPE_RAW_MATERIAL",
+    "ITEMTYPE_REAGENT",
+    "ITEMTYPE_RECIPE",
+    "ITEMTYPE_SIEGE",
+    "ITEMTYPE_SOUL_GEM",
+    "ITEMTYPE_SPICE",
+    "ITEMTYPE_STYLE_MATERIAL",
+    "ITEMTYPE_TOOL",
+    "ITEMTYPE_TRASH",
+    "ITEMTYPE_TREASURE",
+    "ITEMTYPE_WEAPON",
+    "ITEMTYPE_WEAPON_TRAIT",
+    "ITEMTYPE_WOODWORKING_BOOSTER",
+    "ITEMTYPE_WOODWORKING_MATERIAL",
+    "ITEMTYPE_WOODWORKING_RAW_MATERIAL",
+    "ITEM_FUNCTIONAL_QUALITY_NORMAL",
+    "ITEM_SELL_INFORMATION_PRIORITY_SELL",
+    "ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED",
+    "ITEM_TRAIT_INFORMATION_INTRICATE",
+    "ITEM_TRAIT_INFORMATION_ORNATE",
+    "ITEM_TRAIT_TYPE_NONE",
+    "ITEM_USE_TYPE_COMBINATION",
+    "LINK_STYLE_BRACKETS",
+    "LINK_STYLE_DEFAULT",
+    "LOOT_SETTING_AUTO_LOOT",
+    "LOOT_TYPE_ITEM",
+    "LOOT_TYPE_QUEST_ITEM",
+    "MAX_JOURNAL_QUESTS",
+    "REGISTER_FILTER_BAG_ID",
+    "SETTING_TYPE_LOOT",
+    "SOUL_GEM_TYPE_FILLED",
+    "SPECIALIZED_ITEMTYPE_COLLECTIBLE_STYLE_PAGE",
+    "SPECIALIZED_ITEMTYPE_CONTAINER_STYLE_PAGE",
+    "SPECIALIZED_ITEMTYPE_RECIPE_PROVISIONING_STANDARD_DRINK",
+    "SPECIALIZED_ITEMTYPE_RECIPE_PROVISIONING_STANDARD_FOOD",
+    "SPECIALIZED_ITEMTYPE_TROPHY_SURVEY_REPORT",
+    "SPECIALIZED_ITEMTYPE_TROPHY_TREASURE_MAP",
+    "TAG_CATEGORY_TREASURE_TYPE",
+    "TEXT_TYPE_NUMERIC_UNSIGNED_INT",
+    "ZO_COMBOBOX_SUPPRESS_UPDATE",
+    "ZO_CURRENCY_FORMAT_AMOUNT_ICON",
+}) do if _G[name] == nil then const(name) end end
+ACTION_BAR_FIRST_UTILITY_BAR_SLOT, ACTION_BAR_UTILITY_BAR_SIZE = 8, 8
+ITEM_FUNCTIONAL_QUALITY_NORMAL = 1
+const("SPECIALIZED_ITEMTYPE_HOLIDAY_WRIT")
+EQUIP_SLOT_POISON, EQUIP_SLOT_BACKUP_POISON = 13, 14
+INVENTORY_BACKPACK, INVENTORY_BANK, INVENTORY_HOUSE_BANK, INVENTORY_GUILD_BANK, INVENTORY_CRAFT_BAG = 1, 2, 3, 4, 5
+BAG_VIRTUAL = 5
 BAG_WORN, BAG_BACKPACK, BAG_BANK, BAG_GUILDBANK, BAG_SUBSCRIBER_BANK = 0, 1, 2, 3, 6
 BAG_HOUSE_BANK_ONE, BAG_HOUSE_BANK_TEN = 7, 16
 CURT_MONEY, CURT_TELVAR_STONES, CURT_ALLIANCE_POINTS, CURT_WRIT_VOUCHERS = 1, 2, 3, 4
@@ -195,15 +339,15 @@ function ZO_GetNextBagSlotIndex(bagId, slotIndex)
 end
 function GetItemLink(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.link or "" end
 function GetItemId(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.itemId or 0 end
-function GetItemType(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.itemType or ITEMTYPE_NONE end
+function GetItemType(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.itemType or ITEMTYPE_NONE, s and s.specializedType or 0 end
 function GetSlotStackSize(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.stack or 0, s and s.maxStack or 200 end
 function IsItemStolen(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.stolen or false end
 function IsItemJunk(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.junk or false end
 function CanItemBeMarkedAsJunk(bagId, slotIndex) local s = slot(bagId, slotIndex); return s ~= nil and not s.quest end
 function SetItemIsJunk(bagId, slotIndex, isJunk) record("SetItemIsJunk", bagId, slotIndex); slot(bagId, slotIndex).junk = isJunk end
 function IsItemPlayerLocked(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.locked or false end
-function GetItemTraitInformation(bagId, slotIndex) return slot(bagId, slotIndex).trait end
-function GetItemSellValueWithBonuses(bagId, slotIndex) return slot(bagId, slotIndex).sellValue end
+function GetItemTraitInformation(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.trait or ITEM_TRAIT_INFORMATION_NONE end
+function GetItemSellValueWithBonuses(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.sellValue or 0 end
 function DestroyItem(bagId, slotIndex) record("DestroyItem", bagId, slotIndex); T.bags[bagId][slotIndex] = nil end
 function HasAnyJunk() return true end
 function SellAllJunk()
@@ -220,7 +364,7 @@ T.fenceSells = { total = 50, used = 0 }
 function GetFenceSellTransactionInfo() return T.fenceSells.total, T.fenceSells.used end
 
 function GetItemLinkItemId(link) return linkItem(link).itemId or 0 end
-function GetItemLinkItemType(link) return linkItem(link).itemType or ITEMTYPE_NONE end
+function GetItemLinkItemType(link) return linkItem(link).itemType or ITEMTYPE_NONE, linkItem(link).specializedType or 0 end
 function GetItemLinkDisplayQuality(link) return linkItem(link).quality end
 function GetItemLinkEquipType(link) return linkItem(link).equipType or EQUIP_TYPE_CHEST end
 function GetItemLinkSetInfo(link) return linkItem(link).set or false end
@@ -281,13 +425,15 @@ function GetNumStoreItems() return #T.store end
 function GetStoreItemLink(index) return T.store[index].link end
 function GetStoreEntryInfo(index)
     local e = T.store[index]
-    return "icon", "name", 1, e.price, 0, true, true, 1, nil, e.currency or CURT_MONEY, e.price
+    if e.ap then return "icon", "name", 1, 0, 0, true, true, 1, nil, CURT_ALLIANCE_POINTS, e.ap end
+    return "icon", "name", 1, e.price, 0, true, true, 1, nil, CURT_NONE, 0
 end
 function GetStoreEntryMaxBuyable() return 100 end
 function BuyStoreItem(index, quantity)
     record("BuyStoreItem", index, quantity)
     local e = T.store[index]
-    T.gold = T.gold - e.price * quantity
+    if e.ap then T.currencies[CURT_ALLIANCE_POINTS] = T.currencies[CURT_ALLIANCE_POINTS] - e.ap * quantity
+    else T.gold = T.gold - e.price * quantity end
     local item = T.links[e.link]
     T.Put(BAG_BACKPACK, 150 + index, { itemId = item.itemId, link = item.link, itemType = item.itemType, stack = quantity, kit = item.kit })
 end
@@ -321,7 +467,10 @@ end
 function GetInteractionType() return T.interaction end
 T.now = 0
 function GetFrameTimeMilliseconds() return T.now end
-SCENE_MANAGER = { IsShowing = function(_, name) return T.mailOpen and (name == "mailInbox") end }
+SCENE_MANAGER = {
+    IsShowing = function(_, name) return (T.mailOpen and name == "mailInbox") or (T.hud and name == "hud") end,
+    ShowBaseScene = function() record("ShowBaseScene") end,
+}
 function moc() return T.mouseControl end
 function ZO_Inventory_GetBagAndIndex(control) return control.bagId, control.slotIndex end
 function ReloadUI() record("ReloadUI") end
@@ -333,7 +482,7 @@ function FindFirstEmptySlotInBag(bagId)
     for slotIndex = 0, size - 1 do if T.bags[bagId][slotIndex] == nil then return slotIndex end end
 end
 function IsProtectedFunction(name) return name == "RequestMoveItem" or name == "TransferToGuildBank" end
-function CallSecureProtected(name, ...) return _G["T_" .. name](...) end
+function CallSecureProtected(name, ...) _G["T_" .. name](...); return true end -- the game returns true when the call was allowed
 local function copyItem(item, stack)
     local copy = {}
     for k, v in pairs(item) do copy[k] = v end
@@ -401,15 +550,160 @@ function T.NewControl(name)
 end
 T.dialogs = {}
 function ZO_Dialogs_RegisterCustomDialog(name, info) T.dialogs[name] = info end
-function ZO_Dialogs_ShowDialog(name, data)
+function ZO_Dialogs_ShowDialog(name, data, textParams)
     local info = T.dialogs[name]
     local dialog = info.customControl
-    dialog.data = data
-    info.setup(dialog, data)
-    T.openDialog = { name = name, dialog = dialog, info = info }
+    if dialog then
+        dialog.data = data
+        info.setup(dialog, data)
+    end
+    T.openDialog = { name = name, dialog = dialog, info = info, data = data, textParams = textParams }
 end
 
 -- LibCustomMenu (required library)
 LibCustomMenu = { CATEGORY_LATE = 6 }
 function LibCustomMenu:RegisterContextMenu(callback, category) T.contextMenuCallback = callback; T.contextMenuCategory = category end
 function AddCustomSubMenuItem(text, entries) T.contextMenu = { text = text, entries = entries } end
+
+-- hooks and inventory lists -----------------------------------------------------------------------------------------------
+function SecurePostHook(target, name, hook)
+    local original = target[name]
+    target[name] = function(...) local r = { original(...) }; hook(...); return unpack(r) end
+end
+function ZO_PreHook(target, name, hook)
+    local original = target[name]
+    target[name] = function(...) if hook(...) then return end return original(...) end
+end
+T.inventoryDataTypes = {}
+PLAYER_INVENTORY = { inventories = {} }
+for inventoryType = 1, 5 do
+    T.inventoryDataTypes[inventoryType] = { setupCallback = function() end }
+    PLAYER_INVENTORY.inventories[inventoryType] = { listView = { inventoryType = inventoryType }, listDataType = 1 }
+end
+function ZO_ScrollList_GetDataTypeTable(listView) return T.inventoryDataTypes[listView.inventoryType] end
+function ZO_ScrollList_RefreshVisible(listView) record("RefreshVisible", listView.inventoryType) end
+function T.NewTexture()
+    local t = { hidden = false }
+    local function noop() end
+    for _, m in ipairs({ "SetDrawLayer", "ClearAnchors", "SetAnchor", "SetDimensions", "SetTexture" }) do
+        t[m] = function(self, ...) self[m .. "Args"] = { ... } end
+    end
+    function t:SetHidden(hidden) self.hidden = hidden end
+    return t
+end
+WINDOW_MANAGER = { CreateControl = function() return T.NewTexture() end }
+
+-- more item information --------------------------------------------------------------------------------------------------
+function GetItemFunctionalQuality(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.quality or 0 end
+function GetItemTrait(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.traitType or ITEM_TRAIT_TYPE_NONE end
+function IsItemBound(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.bound or false end
+function IsItemUsable(bagId, slotIndex) local s = slot(bagId, slotIndex); return s ~= nil and s.usable ~= false end
+function GetItemLinkSellInformation(link) return linkItem(link).sellInformation or 0 end
+function GetItemLinkNumItemTags(link) return #(linkItem(link).tags or {}) end
+function GetItemLinkItemTagInfo(link, index) local tag = linkItem(link).tags[index]; return tag[1], tag[2] end
+function GetItemLinkItemUseType(link) return linkItem(link).useType or 0 end
+function GetItemLinkContainerCollectibleId(link) return linkItem(link).collectibleId or 0 end
+function IsCollectibleUnlocked(id) return T.collectibles[id] or false end
+function IsCollectibleOwnedByDefId(id) return T.collectibles[id] or false end
+function GetCollectibleReferenceId(id) return id end
+function CanCombinationFragmentBeUnlocked() return true end
+function CheckPlayerCanPerformCombinationAndWarn() return true end
+T.collectibles = {}
+function GetNumBagFreeSlots(bagId)
+    local used = 0
+    for _ in pairs(T.bags[bagId]) do used = used + 1 end
+    return (T.bagSize or 200) - used
+end
+function StackBag(bagId) record("StackBag", bagId) end
+function HasCraftBagAccess() return T.craftBag or false end
+function IsItemProtected() return false end
+
+-- player state -------------------------------------------------------------------------------------------------------------
+function IsMounted() return T.mounted or false end
+function IsUnitSwimming() return false end
+function IsPlayerMoving() return false end
+function IsPlayerInAvAWorld() return false end
+function IsActiveWorldBattleground() return false end
+function GetFrameTimeSeconds() return T.now / 1000 end
+function IsValidQuestIndex(index) return T.quests[index] ~= nil end
+function GetJournalQuestId(index) return T.quests[index] end
+T.quests = {}
+function GetUnitName() return T.interactName or "" end
+function GetHousingPrimaryHouse() return T.primaryHouse or 0 end
+function RequestJumpToHouse(houseId, outside) record("RequestJumpToHouse", houseId, outside) end
+
+-- protected item actions (only through CallSecureProtected) ----------------------------------------------------------------
+local function protected(name, fn)
+    _G[name] = function() error(name .. " is protected") end
+    _G["T_" .. name] = fn
+end
+protected("UseItem", function(bagId, slotIndex) record("UseItem", bagId, slotIndex); local s = slot(bagId, slotIndex)
+    if s then s.stack = s.stack - 1; if s.stack <= 0 then T.bags[bagId][slotIndex] = nil end end end)
+protected("RequestEquipItem", function(bagId, slotIndex, wornBag, equipSlot) record("RequestEquipItem", bagId, slotIndex, equipSlot)
+    T.bags[BAG_WORN][equipSlot] = T.bags[bagId][slotIndex]; T.bags[bagId][slotIndex] = nil end)
+protected("SelectSlotItem", function(bagId, slotIndex, actionSlot) record("SelectSlotItem", bagId, slotIndex, actionSlot)
+    T.quickslots[actionSlot] = T.bags[bagId][slotIndex] end)
+protected("BindItem", function(bagId, slotIndex) record("BindItem", bagId, slotIndex); slot(bagId, slotIndex).bound = true end)
+protected("ResearchSmithingTrait", function(bagId, slotIndex) record("ResearchSmithingTrait", bagId, slotIndex) end)
+local originalIsProtected = IsProtectedFunction
+function IsProtectedFunction(name) return originalIsProtected(name) or _G["T_" .. name] ~= nil end
+
+-- quickslots and buffs ------------------------------------------------------------------------------------------------------
+T.quickslots = {}
+function GetSlotType(actionSlot) return T.quickslots[actionSlot] and ACTION_TYPE_ITEM or ACTION_NONE end
+function GetSlotItemLink(actionSlot) local s = T.quickslots[actionSlot]; return s and s.link or "" end
+function GetSlotItemCount(actionSlot)
+    local s = T.quickslots[actionSlot]
+    if not s then return 0 end
+    local total = 0
+    for _, item in pairs(T.bags[BAG_BACKPACK]) do if item.itemId == s.itemId then total = total + item.stack end end
+    return total
+end
+T.buffs = {}
+function GetNumBuffs() return #T.buffs end
+function GetUnitBuffInfo(_, index)
+    local b = T.buffs[index]
+    return b.name or "buff", b.started, b.ending, 0, 0, "", 0, 0, 0, 0, b.abilityId
+end
+
+-- fence ---------------------------------------------------------------------------------------------------------------------
+T.fenceLaunders = { total = 50, used = 0 }
+function GetFenceLaunderTransactionInfo() return T.fenceLaunders.total, T.fenceLaunders.used end
+function GetItemLaunderPrice(bagId, slotIndex) return slot(bagId, slotIndex).launderPrice or 5 end
+function LaunderItem(bagId, slotIndex, quantity)
+    record("LaunderItem", bagId, slotIndex, quantity)
+    T.fenceLaunders.used = T.fenceLaunders.used + 1
+    slot(bagId, slotIndex).stolen = false
+end
+
+-- crafting stations ---------------------------------------------------------------------------------------------------------
+T.research = {}      -- [craftingType] = { maxSlots, lines = { { name, traits = { [traitIndex] = { traitType, known, busy } } } } }
+function GetMaxSimultaneousSmithingResearch(craftingType) return T.research[craftingType] and T.research[craftingType].maxSlots or 0 end
+function GetNumSmithingResearchLines(craftingType) return T.research[craftingType] and #T.research[craftingType].lines or 0 end
+function GetSmithingResearchLineInfo(craftingType, lineIndex)
+    local line = T.research[craftingType].lines[lineIndex]
+    return line.name, "icon", #line.traits, 0
+end
+function GetSmithingResearchLineTraitInfo(craftingType, lineIndex, traitIndex)
+    local trait = T.research[craftingType].lines[lineIndex].traits[traitIndex]
+    return trait.traitType, "", trait.known
+end
+function GetSmithingResearchLineTraitTimes(craftingType, lineIndex, traitIndex)
+    local trait = T.research[craftingType].lines[lineIndex].traits[traitIndex]
+    if trait.busy then return 1000, 500 end
+end
+function GetRearchLineInfoFromRetraitItem(bagId, slotIndex)
+    local s = slot(bagId, slotIndex)
+    return s.craftingType, s.researchLine
+end
+function CanItemBeDeconstructed(bagId, slotIndex, craftingType) local s = slot(bagId, slotIndex); return s ~= nil and s.craftingType == craftingType end
+function CanItemBeSmithingExtractedOrRefined(bagId, slotIndex, craftingType) local s = slot(bagId, slotIndex); return s ~= nil and s.craftingType == craftingType end
+function GetRequiredSmithingRefinementStackSize() return 10 end
+function PrepareDeconstructMessage() T.deconstruct = {} end
+function AddItemToDeconstructMessage(bagId, slotIndex, quantity) T.deconstruct[#T.deconstruct + 1] = { bagId, slotIndex, quantity }; return true end
+function SendDeconstructMessage() record("SendDeconstructMessage", T.deconstruct) end
+
+-- dialogs -------------------------------------------------------------------------------------------------------------------
+function ZO_Dialogs_GetEditBoxText() return T.editBoxText end
+
+function GetCurrentCharacterId() return "8800000001" end

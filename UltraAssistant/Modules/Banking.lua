@@ -11,6 +11,8 @@ local Banking = UA:RegisterModule({
     defaults = {
         items = { enabled = true, bank = true, house = true, guild = false, rules = {} },
         destroyExcess = { enabled = true },
+        -- moves: [category] = one of the Banking.MOVE_* values; guildId: guild bank for "guild deposit"
+        categories = { enabled = false, stackBags = true, moves = {}, guildId = 0 },
         currencies = {
             enabled = false,
             gold = { enabled = false, keepMin = 0, keepMax = 100000 },
@@ -38,6 +40,92 @@ local CURRENCIES = {
 
 local function GetSettings()
     return UA.settings.Banking
+end
+
+-- Categories for "deposit / withdraw everything of this kind" (item rules always come first)
+Banking.MOVE_NONE, Banking.MOVE_DEPOSIT, Banking.MOVE_WITHDRAW = "none", "deposit", "withdraw" -- bank
+Banking.MOVE_HOUSE_DEPOSIT, Banking.MOVE_HOUSE_WITHDRAW = "houseDeposit", "houseWithdraw"
+Banking.MOVE_GUILD_DEPOSIT = "guildDeposit" -- guild banks are shared, so nothing is taken out of them automatically
+
+local CATEGORY_BY_ITEM_TYPE = {}
+local function MapCategory(category, ...)
+    for index = 1, select("#", ...) do
+        local itemType = select(index, ...)
+        if itemType ~= nil then CATEGORY_BY_ITEM_TYPE[itemType] = category end
+    end
+end
+MapCategory("blacksmithing", ITEMTYPE_BLACKSMITHING_MATERIAL, ITEMTYPE_BLACKSMITHING_RAW_MATERIAL, ITEMTYPE_BLACKSMITHING_BOOSTER)
+MapCategory("clothing", ITEMTYPE_CLOTHIER_MATERIAL, ITEMTYPE_CLOTHIER_RAW_MATERIAL, ITEMTYPE_CLOTHIER_BOOSTER)
+MapCategory("woodworking", ITEMTYPE_WOODWORKING_MATERIAL, ITEMTYPE_WOODWORKING_RAW_MATERIAL, ITEMTYPE_WOODWORKING_BOOSTER)
+MapCategory("jewelry", ITEMTYPE_JEWELRYCRAFTING_MATERIAL, ITEMTYPE_JEWELRYCRAFTING_RAW_MATERIAL, ITEMTYPE_JEWELRYCRAFTING_BOOSTER,
+        ITEMTYPE_JEWELRYCRAFTING_RAW_BOOSTER)
+MapCategory("alchemy", ITEMTYPE_REAGENT, ITEMTYPE_POTION_BASE, ITEMTYPE_POISON_BASE)
+MapCategory("enchanting", ITEMTYPE_ENCHANTING_RUNE_ASPECT, ITEMTYPE_ENCHANTING_RUNE_ESSENCE, ITEMTYPE_ENCHANTING_RUNE_POTENCY, ITEMTYPE_ENCHANTMENT_BOOSTER)
+MapCategory("provisioning", ITEMTYPE_INGREDIENT, ITEMTYPE_SPICE, ITEMTYPE_FLAVORING)
+MapCategory("styleMaterials", ITEMTYPE_STYLE_MATERIAL, ITEMTYPE_RAW_MATERIAL)
+MapCategory("traitItems", ITEMTYPE_ARMOR_TRAIT, ITEMTYPE_WEAPON_TRAIT, ITEMTYPE_JEWELRY_TRAIT, ITEMTYPE_JEWELRY_RAW_TRAIT)
+MapCategory("furnishingMaterials", ITEMTYPE_FURNISHING_MATERIAL)
+MapCategory("masterWrits", ITEMTYPE_MASTER_WRIT)
+MapCategory("glyphs", ITEMTYPE_GLYPH_ARMOR, ITEMTYPE_GLYPH_JEWELRY, ITEMTYPE_GLYPH_WEAPON)
+MapCategory("potions", ITEMTYPE_POTION, ITEMTYPE_POISON)
+MapCategory("food", ITEMTYPE_FOOD, ITEMTYPE_DRINK)
+MapCategory("furnishings", ITEMTYPE_FURNISHING)
+MapCategory("siege", ITEMTYPE_SIEGE, ITEMTYPE_AVA_REPAIR)
+MapCategory("soulGems", ITEMTYPE_SOUL_GEM)
+MapCategory("tools", ITEMTYPE_TOOL, ITEMTYPE_LOCKPICK)
+
+Banking.CATEGORIES = {
+    { "blacksmithing", SI_ULTRAASSISTANT_BANKING_CAT_BLACKSMITHING }, { "clothing", SI_ULTRAASSISTANT_BANKING_CAT_CLOTHING },
+    { "woodworking", SI_ULTRAASSISTANT_BANKING_CAT_WOODWORKING }, { "jewelry", SI_ULTRAASSISTANT_BANKING_CAT_JEWELRY },
+    { "alchemy", SI_ULTRAASSISTANT_BANKING_CAT_ALCHEMY }, { "enchanting", SI_ULTRAASSISTANT_BANKING_CAT_ENCHANTING },
+    { "provisioning", SI_ULTRAASSISTANT_BANKING_CAT_PROVISIONING }, { "styleMaterials", SI_ULTRAASSISTANT_BANKING_CAT_STYLE },
+    { "traitItems", SI_ULTRAASSISTANT_BANKING_CAT_TRAITS }, { "furnishingMaterials", SI_ULTRAASSISTANT_BANKING_CAT_FURNISHING_MATERIALS },
+    { "recipesKnown", SI_ULTRAASSISTANT_BANKING_CAT_RECIPES_KNOWN }, { "recipesUnknown", SI_ULTRAASSISTANT_BANKING_CAT_RECIPES_UNKNOWN },
+    { "motifsKnown", SI_ULTRAASSISTANT_BANKING_CAT_MOTIFS_KNOWN }, { "motifsUnknown", SI_ULTRAASSISTANT_BANKING_CAT_MOTIFS_UNKNOWN },
+    { "stylePagesKnown", SI_ULTRAASSISTANT_BANKING_CAT_STYLE_PAGES_KNOWN }, { "stylePagesUnknown", SI_ULTRAASSISTANT_BANKING_CAT_STYLE_PAGES_UNKNOWN },
+    { "scribingKnown", SI_ULTRAASSISTANT_BANKING_CAT_SCRIBING_KNOWN }, { "scribingUnknown", SI_ULTRAASSISTANT_BANKING_CAT_SCRIBING_UNKNOWN },
+    { "masterWrits", SI_ULTRAASSISTANT_BANKING_CAT_WRITS }, { "holidayWrits", SI_ULTRAASSISTANT_BANKING_CAT_HOLIDAY_WRITS }, { "glyphs", SI_ULTRAASSISTANT_BANKING_CAT_GLYPHS },
+    { "potions", SI_ULTRAASSISTANT_BANKING_CAT_POTIONS }, { "food", SI_ULTRAASSISTANT_BANKING_CAT_FOOD },
+    { "treasureMaps", SI_ULTRAASSISTANT_BANKING_CAT_TREASURE_MAPS }, { "surveyReports", SI_ULTRAASSISTANT_BANKING_CAT_SURVEYS },
+    { "fragments", SI_ULTRAASSISTANT_BANKING_CAT_FRAGMENTS }, { "intricate", SI_ULTRAASSISTANT_BANKING_CAT_INTRICATE },
+    { "ornate", SI_ULTRAASSISTANT_BANKING_CAT_ORNATE }, { "furnishings", SI_ULTRAASSISTANT_BANKING_CAT_FURNISHINGS },
+    { "siege", SI_ULTRAASSISTANT_BANKING_CAT_SIEGE }, { "soulGems", SI_ULTRAASSISTANT_BANKING_CAT_SOUL_GEMS },
+    { "tools", SI_ULTRAASSISTANT_BANKING_CAT_TOOLS },
+}
+local LEARN_CATEGORY = { recipes = "recipes", furnishingPlans = "recipes", motifs = "motifs", stylePages = "stylePages",
+                         scripts = "scribing", grimoires = "scribing" }
+
+-- item: itemType, specializedItemType, traitInformation, gearType, learnKind, isKnown, itemUseType
+function Banking.GetCategory(item)
+    if item.gearType then
+        if item.traitInformation == ITEM_TRAIT_INFORMATION_INTRICATE then return "intricate" end
+        if item.traitInformation == ITEM_TRAIT_INFORMATION_ORNATE then return "ornate" end
+        return nil
+    end
+    if item.learnKind then
+        return LEARN_CATEGORY[item.learnKind] .. (item.isKnown and "Known" or "Unknown")
+    end
+    if item.specializedItemType == SPECIALIZED_ITEMTYPE_TROPHY_TREASURE_MAP then return "treasureMaps" end
+    if item.specializedItemType == SPECIALIZED_ITEMTYPE_TROPHY_SURVEY_REPORT then return "surveyReports" end
+    if item.specializedItemType == SPECIALIZED_ITEMTYPE_HOLIDAY_WRIT then return "holidayWrits" end
+    if item.itemUseType == ITEM_USE_TYPE_COMBINATION then return "fragments" end
+    return CATEGORY_BY_ITEM_TYPE[item.itemType]
+end
+
+local function GetCategoryOfSlot(bagId, slotIndex)
+    local itemLink = GetItemLink(bagId, slotIndex)
+    local itemType, specializedItemType = GetItemType(bagId, slotIndex)
+    local learnKind = UA.Loot.GetLearnKind(itemType, specializedItemType)
+    local isGear = itemType == ITEMTYPE_WEAPON or itemType == ITEMTYPE_ARMOR
+    return Banking.GetCategory({
+        itemType = itemType,
+        specializedItemType = specializedItemType,
+        gearType = isGear or nil,
+        traitInformation = isGear and GetItemTraitInformation(bagId, slotIndex) or nil,
+        learnKind = learnKind,
+        isKnown = learnKind and UA.Loot.IsKnown(itemLink, learnKind),
+        itemUseType = GetItemLinkItemUseType(itemLink),
+    })
 end
 
 local function GetRules()
@@ -162,12 +250,19 @@ local function IsDepositProtected(bagId, slotIndex, location)
     return UA.FCOIS.IsLockedAt(apiName, bagId, slotIndex)
 end
 
+-- Can this backpack slot be put into storage? Junk stays for selling; stolen items are refused by every storage;
+-- bound items are refused by guild banks.
+local function CanDeposit(slotIndex, location)
+    return not IsItemJunk(BAG_BACKPACK, slotIndex) and not IsItemStolen(BAG_BACKPACK, slotIndex)
+            and not (location == Banking.LOCATION_GUILD and IsItemBound(BAG_BACKPACK, slotIndex))
+            and not IsDepositProtected(BAG_BACKPACK, slotIndex, location)
+end
+
 -- Backpack stack to take from: the biggest one that fits into "missing", else the smallest bigger one.
 local function FindBackpackSource(itemId, missing, location)
     local bestSlot, bestStack
     Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
-        if GetItemId(BAG_BACKPACK, slotIndex) == itemId and not IsItemJunk(BAG_BACKPACK, slotIndex)
-                and not IsDepositProtected(BAG_BACKPACK, slotIndex, location) then
+        if GetItemId(BAG_BACKPACK, slotIndex) == itemId and CanDeposit(slotIndex, location) then
             local stack = GetSlotStackSize(BAG_BACKPACK, slotIndex)
             local fits, bestFits = stack <= missing, bestStack and bestStack <= missing
             if bestSlot == nil or (fits and (not bestFits or stack > bestStack)) or (not fits and not bestFits and stack < bestStack) then
@@ -215,6 +310,15 @@ local function FinishVisit()
             Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_DEPOSITED, quantity, rule and rule.link or itemId, visit.name)
         end
     end
+    if GetSettings().chat.showMoves then
+        if visit.categoryMoves.deposited > 0 then Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_CATEGORY_DEPOSITED, visit.categoryMoves.deposited) end
+        if visit.categoryMoves.withdrawn > 0 then Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_CATEGORY_WITHDRAWN, visit.categoryMoves.withdrawn) end
+    end
+    if visit.location == Banking.LOCATION_BANK and visit.moves > 0 and GetSettings().categories.stackBags then
+        StackBag(BAG_BANK)
+        StackBag(BAG_SUBSCRIBER_BANK)
+        StackBag(BAG_BACKPACK)
+    end
     Events.Unregister("BankingMoveDone", EVENT_INVENTORY_SINGLE_SLOT_UPDATE)
     Events.Cancel("BankingMoveTimeout")
     visit.isFinished = true
@@ -228,7 +332,55 @@ local function WaitForMove()
     Events.CallLater("BankingMoveTimeout", MOVE_WAIT_TIMEOUT_MS, RunNextMove)
 end
 
+-- Next "deposit / withdraw everything of a category" move: { source bag, slot, target bags }
+local function FindCategoryMove()
+    local categories = GetSettings().categories
+    if not categories.enabled then return end
+    local depositMove, withdrawMove, storageBags
+    if visit.location == Banking.LOCATION_BANK then
+        depositMove, withdrawMove, storageBags = Banking.MOVE_DEPOSIT, Banking.MOVE_WITHDRAW, BANK_BAGS
+    elseif visit.location == Banking.LOCATION_HOUSE then
+        depositMove, withdrawMove, storageBags = Banking.MOVE_HOUSE_DEPOSIT, Banking.MOVE_HOUSE_WITHDRAW, visit.targetBags
+    elseif visit.location == Banking.LOCATION_GUILD and visit.guildId == categories.guildId then
+        depositMove, storageBags = Banking.MOVE_GUILD_DEPOSIT, visit.targetBags
+    else
+        return
+    end
+
+    local rules = GetRules()
+    local function Matches(bagId, slotIndex, wantedMove)
+        local itemId = GetItemId(bagId, slotIndex)
+        if itemId == 0 or rules[itemId] or visit.skipped[bagId .. ":" .. slotIndex] then return false end
+        local category = GetCategoryOfSlot(bagId, slotIndex)
+        return category ~= nil and categories.moves[category] == wantedMove
+    end
+    local found
+    Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
+        if Matches(BAG_BACKPACK, slotIndex, depositMove) and CanDeposit(slotIndex, visit.location) then
+            found = { BAG_BACKPACK, slotIndex, storageBags }
+            return true
+        end
+    end)
+    if found or not withdrawMove then return found end
+    local withdrawProtection = visit.location == Banking.LOCATION_HOUSE and "IsHouseBankWithdrawLocked" or "IsPlayerBankWithdrawLocked"
+    for _, bagId in ipairs(storageBags) do
+        Utils.ForEachSlot(bagId, function(slotIndex)
+            if Matches(bagId, slotIndex, withdrawMove) and not UA.FCOIS.IsLockedAt(withdrawProtection, bagId, slotIndex) then
+                found = { bagId, slotIndex, { BAG_BACKPACK } }
+                return true
+            end
+        end)
+        if found then return found end
+    end
+end
+
+local function AreItemRulesOnHere()
+    local items = GetSettings().items
+    return items.enabled and items[visit.location]
+end
+
 local function FindNextMove()
+    if not AreItemRulesOnHere() then return end
     for itemId, rule in pairs(GetRules()) do
         if rule.location == visit.location and (visit.location ~= Banking.LOCATION_GUILD or rule.guildId == visit.guildId) then
             if visit.startCounts[itemId] == nil then visit.startCounts[itemId] = CountInBags(visit.countBags, itemId) end
@@ -247,7 +399,30 @@ RunNextMove = function()
     if visit.moves >= MAX_MOVES_PER_VISIT then return FinishVisit() end
 
     local itemId, slotIndex, stack, quantity = FindNextMove()
-    if not itemId then return FinishVisit() end
+    if not itemId then
+        local categoryMove = FindCategoryMove()
+        if not categoryMove then return FinishVisit() end
+        local sourceBag, sourceSlot, targetBags = categoryMove[1], categoryMove[2], categoryMove[3]
+        local movedItemId, movedStack = GetItemId(sourceBag, sourceSlot), GetSlotStackSize(sourceBag, sourceSlot)
+        if visit.location == Banking.LOCATION_GUILD then
+            visit.skipped[sourceBag .. ":" .. sourceSlot] = true -- never tried twice (e.g. when the guild bank is full)
+            Utils.TransferToGuildBank(sourceBag, sourceSlot)
+            visit.categoryMoves.deposited = visit.categoryMoves.deposited + movedStack
+            visit.moves = visit.moves + 1
+            return WaitForMove()
+        end
+        local targetBag, targetSlot, movable = FindTargetSlot(targetBags, movedItemId, movedStack)
+        if not targetBag then
+            visit.skipped[sourceBag .. ":" .. sourceSlot] = true -- no room for it: try the next one
+            return RunNextMove()
+        end
+        Utils.MoveItem(sourceBag, sourceSlot, targetBag, targetSlot, movable)
+        local key = (sourceBag == BAG_BACKPACK) and "deposited" or "withdrawn"
+        visit.categoryMoves[key] = visit.categoryMoves[key] + movable
+        if movable < movedStack then visit.skipped[sourceBag .. ":" .. sourceSlot] = nil end
+        visit.moves = visit.moves + 1
+        return WaitForMove()
+    end
 
     if visit.location == Banking.LOCATION_GUILD then
         if quantity < stack then
@@ -277,7 +452,7 @@ end
 
 local function StartVisit(location, countBags, targetBags, name, guildId)
     visit = { location = location, countBags = countBags, targetBags = targetBags, name = name, guildId = guildId,
-              moves = 0, startCounts = {}, moved = {} }
+              moves = 0, startCounts = {}, moved = {}, skipped = {}, categoryMoves = { deposited = 0, withdrawn = 0 } }
     RunNextMove()
 end
 
@@ -321,13 +496,13 @@ end
 local function OnOpenBank(_, bankBag)
     local items = GetSettings().items
     if IsHouseBankBag(bankBag) then
-        if items.enabled and items.house then
+        if (items.enabled and items.house) or GetSettings().categories.enabled then
             StartVisit(Banking.LOCATION_HOUSE, HOUSE_BAGS, { bankBag }, GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_HOUSE))
         end
         return
     end
     BalanceCurrencies()
-    if items.enabled and items.bank then
+    if (items.enabled and items.bank) or GetSettings().categories.enabled then
         StartVisit(Banking.LOCATION_BANK, BANK_BAGS, BANK_BAGS, GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_BANK))
     end
 end
@@ -337,10 +512,13 @@ local function OnGuildBankReady()
     local guildId = GetSelectedGuildBankId()
     if not guildId then return end
     if visit and visit.location == Banking.LOCATION_GUILD then EndVisit() end -- another guild was selected
-    if items.enabled and items.guild and DoesPlayerHaveGuildPermission(guildId, GUILD_PERMISSION_BANK_DEPOSIT) then
+    local categories = GetSettings().categories
+    local hasCategoryWork = categories.enabled and categories.guildId == guildId
+    if ((items.enabled and items.guild) or hasCategoryWork) and DoesPlayerHaveGuildPermission(guildId, GUILD_PERMISSION_BANK_DEPOSIT) then
         StartVisit(Banking.LOCATION_GUILD, { BAG_GUILDBANK }, { BAG_GUILDBANK }, zo_strformat(GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_GUILD), GetGuildName(guildId)), guildId)
     else
-        visit = { location = Banking.LOCATION_GUILD, guildId = guildId, moves = 0, startCounts = {}, moved = {}, isFinished = true }
+        visit = { location = Banking.LOCATION_GUILD, guildId = guildId, moves = 0, startCounts = {}, moved = {}, skipped = {},
+                  categoryMoves = { deposited = 0, withdrawn = 0 }, isFinished = true }
     end
 end
 
@@ -395,7 +573,8 @@ function Banking.UpdateEventRegistrations()
     local settings = GetSettings()
     Events.Register("BankingOpenBank", EVENT_OPEN_BANK, OnOpenBank)
     Events.Register("BankingCloseBank", EVENT_CLOSE_BANK, EndVisit)
-    Events.SetRegistered(settings.items.enabled and settings.items.guild, "BankingGuildBankReady", EVENT_GUILD_BANK_ITEMS_READY, OnGuildBankReady)
+    Events.SetRegistered((settings.items.enabled and settings.items.guild) or settings.categories.enabled,
+            "BankingGuildBankReady", EVENT_GUILD_BANK_ITEMS_READY, OnGuildBankReady)
     Events.Register("BankingCloseGuildBank", EVENT_CLOSE_GUILD_BANK, EndVisit)
     -- no "is new item" filter: looting onto an existing stack can push the item over its amount too
     Events.SetRegistered(settings.destroyExcess.enabled, "BankingDestroyExcess", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackSlotChanged,
@@ -432,10 +611,48 @@ function Banking:BuildMenu(controls)
         bind.Checkbox("destroyExcess", "enabled", SI_ULTRAASSISTANT_BANKING_DESTROY_ENABLED, nil,
                 { onChange = Banking.UpdateEventRegistrations, warningId = SI_ULTRAASSISTANT_JUNK_DESTROY_WARNING }),
 
+        Menu.Header(SI_ULTRAASSISTANT_BANKING_HEADER_CATEGORIES),
+        Menu.Description(SI_ULTRAASSISTANT_BANKING_CATEGORIES_DESCRIPTION),
+        bind.Checkbox("categories", "enabled", SI_ULTRAASSISTANT_BANKING_CATEGORIES_ENABLED, nil, updateEvents),
+        bind.Checkbox("categories", "stackBags", SI_ULTRAASSISTANT_BANKING_CATEGORIES_STACK, nil, { disabledBy = "categories" }),
+        "CATEGORY_DROPDOWNS",
+
         Menu.Header(SI_ULTRAASSISTANT_BANKING_HEADER_CURRENCIES),
         Menu.Description(SI_ULTRAASSISTANT_BANKING_CURRENCIES_DESCRIPTION),
         bind.Checkbox("currencies", "enabled", SI_ULTRAASSISTANT_BANKING_CURRENCIES_ENABLED),
     }
+    -- the category dropdowns go where the placeholder is
+    for index, control in ipairs(list) do
+        if control == "CATEGORY_DROPDOWNS" then
+            table.remove(list, index)
+            local names = { GetString(SI_ULTRAASSISTANT_BANKING_MOVE_NONE), GetString(SI_ULTRAASSISTANT_BANKING_MOVE_DEPOSIT),
+                            GetString(SI_ULTRAASSISTANT_BANKING_MOVE_WITHDRAW), GetString(SI_ULTRAASSISTANT_BANKING_MOVE_HOUSE_DEPOSIT),
+                            GetString(SI_ULTRAASSISTANT_BANKING_MOVE_HOUSE_WITHDRAW), GetString(SI_ULTRAASSISTANT_BANKING_MOVE_GUILD_DEPOSIT) }
+            local values = { Banking.MOVE_NONE, Banking.MOVE_DEPOSIT, Banking.MOVE_WITHDRAW, Banking.MOVE_HOUSE_DEPOSIT,
+                             Banking.MOVE_HOUSE_WITHDRAW, Banking.MOVE_GUILD_DEPOSIT }
+            local guildNames, guildIds = { GetString(SI_ULTRAASSISTANT_BANKING_NO_GUILD) }, { 0 }
+            for guildIndex = 1, GetNumGuilds() do
+                guildNames[#guildNames + 1] = GetGuildName(GetGuildId(guildIndex))
+                guildIds[#guildIds + 1] = GetGuildId(guildIndex)
+            end
+            table.insert(list, index, bind.Dropdown("categories", "guildId", SI_ULTRAASSISTANT_BANKING_CATEGORIES_GUILD,
+                    SI_ULTRAASSISTANT_BANKING_CATEGORIES_GUILD_TOOLTIP, guildNames, guildIds,
+                    { disabledBy = "categories", onChange = Banking.UpdateEventRegistrations }))
+            index = index + 1
+            for offset, category in ipairs(Banking.CATEGORIES) do
+                local control = {
+                    type = "dropdown", name = GetString(category[2]), choices = names, choicesValues = values,
+                    getFunc = function() return GetSettings().categories.moves[category[1]] or Banking.MOVE_NONE end,
+                    setFunc = function(value) GetSettings().categories.moves[category[1]] = value ~= Banking.MOVE_NONE and value or nil end,
+                    default = Banking.MOVE_NONE,
+                    disabled = function() return not GetSettings().categories.enabled end,
+                    width = "full",
+                }
+                table.insert(list, index + offset - 1, control)
+            end
+            break
+        end
+    end
     for _, currency in ipairs(CURRENCIES) do
         local group = { "currencies", currency.key }
         local isOff = { disabledBy = function()

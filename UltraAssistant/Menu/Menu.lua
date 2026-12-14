@@ -120,6 +120,8 @@ local function BuildGeneralControls(controls)
     controls[#controls + 1] = Menu.Header(SI_ULTRAASSISTANT_GENERAL_HEADER)
     controls[#controls + 1] = Menu.Description(SI_ULTRAASSISTANT_GENERAL_DESCRIPTION)
     controls[#controls + 1] = general.Checkbox(nil, "silentMode", SI_ULTRAASSISTANT_GENERAL_SILENT, SI_ULTRAASSISTANT_GENERAL_SILENT_TOOLTIP)
+    controls[#controls + 1] = general.Checkbox(nil, "welcomeMessage", SI_ULTRAASSISTANT_GENERAL_WELCOME)
+    controls[#controls + 1] = general.Checkbox(nil, "jumpOutside", SI_ULTRAASSISTANT_GENERAL_JUMP_OUTSIDE, SI_ULTRAASSISTANT_GENERAL_JUMP_OUTSIDE_TOOLTIP)
     controls[#controls + 1] = {
         type = "checkbox",
         name = GetString(SI_ULTRAASSISTANT_GENERAL_CHARACTER_SETTINGS),

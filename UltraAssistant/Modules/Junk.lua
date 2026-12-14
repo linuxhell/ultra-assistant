@@ -1,55 +1,36 @@
 local UA = UltraAssistant
-local Utils, Events = UA.Utils, UA.Events
+local Utils, Events, ItemKinds = UA.Utils, UA.Events, UA.ItemKinds
 
 -- Junk
---   marks new items as junk by detailed rules (separately for stolen and not stolen items), keeps a list
---   of items that are always junk ("permanent junk"), sells junk at merchants and stolen junk at fences,
---   and can destroy junk instead of marking it (by value and quality)
+--   marks new items that are not stolen as junk by rules (stolen items: see Stolen.lua), keeps the permanent junk
+--   list, handles companion items, protects quest items, sells junk at merchants, and can destroy junk instead of
+--   marking it. The rule engine (Junk.Evaluate) covers stolen items too, with the Stolen module's settings.
 local QUALITY_OFF = -1
-
-local function GearDefaults()
-    return {
-        weapons = { noTrait = QUALITY_OFF, withTrait = QUALITY_OFF },
-        armor = { noTrait = QUALITY_OFF, withTrait = QUALITY_OFF },
-        jewelry = { noTrait = QUALITY_OFF, withTrait = QUALITY_OFF },
-    }
-end
-
-local function RuleGroupDefaults(isStolen)
-    local group = GearDefaults()
-    group.trash = true
-    group.treasures = false
-    group.ornate = false
-    group.intricate = false
-    group.glyphs = QUALITY_OFF
-    if isStolen then
-        group.categories = {
-            materials = false, boosters = false, runes = false, glyphs = false, furnishings = false, soulGems = false,
-            lockpicks = false, tools = false, trophies = false, containers = false, recipes = false, motifs = false,
-            potions = false, foodAndDrinks = false, ingredients = false, lures = false,
-        }
-    end
-    return group
-end
 
 local Junk = UA:RegisterModule({
     name = "Junk",
     defaults = {
         rules = {
             enabled = true,
-            notStolen = RuleGroupDefaults(false),
-            stolen = RuleGroupDefaults(true),
+            trash = true,
+            treasures = false,
+            sellToMerchant = true,
+            gear = { weapons = ItemKinds.NewGrid(), armor = ItemKinds.NewGrid(), jewelry = ItemKinds.NewGrid() },
+            ornate = false,
+            intricate = false,
+            glyphs = QUALITY_OFF,
             keepSets = true,
             keepResearchable = true,
             keepUncollectedSetPieces = true,
         },
+        questProtection = {
+            nibblesAndBits = false, morselsAndPecks = false, matterOfLeisure = false, matterOfRespect = false,
+            matterOfTributes = false, covetousCountess = false, rareFish = true,
+        },
         companion = { action = "none", quality = ITEM_DISPLAY_QUALITY_MAGIC },
         permanent = { enabled = true, items = {} }, -- items: [itemId] = item link
-        sell = { merchant = true, fence = false },
-        destroy = {
-            junk = { enabled = false, maxValue = 0, maxQuality = ITEM_DISPLAY_QUALITY_NORMAL },
-            stolen = { enabled = false, maxValue = 0, maxQuality = ITEM_DISPLAY_QUALITY_NORMAL },
-        },
+        sell = { merchant = true },
+        destroy = { enabled = false, maxValue = 0, maxQuality = ITEM_DISPLAY_QUALITY_NORMAL },
         keys = { destroyMaxQuality = ITEM_DISPLAY_QUALITY_NORMAL },
         chat = { showMarked = true },
     },
@@ -60,78 +41,48 @@ Junk.ACTION_JUNK = "junk"
 Junk.ACTION_DESTROY = "destroy"
 
 local SELL_DELAY_MS = 150
-
--- item type -> category of "other stolen items"
-local STOLEN_CATEGORY_BY_ITEM_TYPE = {}
-local function AddCategory(category, ...)
-    for _, itemType in ipairs({ ... }) do STOLEN_CATEGORY_BY_ITEM_TYPE[itemType] = category end
-end
-AddCategory("materials", ITEMTYPE_RAW_MATERIAL, ITEMTYPE_BLACKSMITHING_MATERIAL, ITEMTYPE_BLACKSMITHING_RAW_MATERIAL,
-        ITEMTYPE_CLOTHIER_MATERIAL, ITEMTYPE_CLOTHIER_RAW_MATERIAL, ITEMTYPE_WOODWORKING_MATERIAL, ITEMTYPE_WOODWORKING_RAW_MATERIAL,
-        ITEMTYPE_JEWELRYCRAFTING_MATERIAL, ITEMTYPE_JEWELRYCRAFTING_RAW_MATERIAL, ITEMTYPE_STYLE_MATERIAL, ITEMTYPE_ARMOR_TRAIT,
-        ITEMTYPE_WEAPON_TRAIT, ITEMTYPE_JEWELRY_TRAIT, ITEMTYPE_JEWELRY_RAW_TRAIT, ITEMTYPE_REAGENT, ITEMTYPE_POTION_BASE,
-        ITEMTYPE_POISON_BASE, ITEMTYPE_FURNISHING_MATERIAL)
-AddCategory("boosters", ITEMTYPE_BLACKSMITHING_BOOSTER, ITEMTYPE_CLOTHIER_BOOSTER, ITEMTYPE_WOODWORKING_BOOSTER,
-        ITEMTYPE_JEWELRYCRAFTING_BOOSTER, ITEMTYPE_JEWELRYCRAFTING_RAW_BOOSTER)
-AddCategory("runes", ITEMTYPE_ENCHANTING_RUNE_ASPECT, ITEMTYPE_ENCHANTING_RUNE_ESSENCE, ITEMTYPE_ENCHANTING_RUNE_POTENCY)
-AddCategory("glyphs", ITEMTYPE_GLYPH_ARMOR, ITEMTYPE_GLYPH_JEWELRY, ITEMTYPE_GLYPH_WEAPON)
-AddCategory("furnishings", ITEMTYPE_FURNISHING)
-AddCategory("soulGems", ITEMTYPE_SOUL_GEM)
-AddCategory("lockpicks", ITEMTYPE_LOCKPICK)
-AddCategory("tools", ITEMTYPE_TOOL)
-AddCategory("trophies", ITEMTYPE_TROPHY)
-AddCategory("containers", ITEMTYPE_CONTAINER, ITEMTYPE_CONTAINER_STACKABLE)
-AddCategory("recipes", ITEMTYPE_RECIPE)
-AddCategory("motifs", ITEMTYPE_RACIAL_STYLE_MOTIF)
-AddCategory("potions", ITEMTYPE_POTION, ITEMTYPE_POISON)
-AddCategory("foodAndDrinks", ITEMTYPE_FOOD, ITEMTYPE_DRINK)
-AddCategory("ingredients", ITEMTYPE_INGREDIENT)
-AddCategory("lures", ITEMTYPE_LURE)
-Junk.STOLEN_CATEGORY_BY_ITEM_TYPE = STOLEN_CATEGORY_BY_ITEM_TYPE
-
-local IS_GLYPH = { [ITEMTYPE_GLYPH_ARMOR] = true, [ITEMTYPE_GLYPH_JEWELRY] = true, [ITEMTYPE_GLYPH_WEAPON] = true }
-local GEAR_GROUP_KEY = { weapon = "weapons", armor = "armor", jewelry = "jewelry" }
+local GEAR_KIND = { weapon = "weapons", armor = "armor", jewelry = "jewelry" }
+local IS_GLYPH = {}
+for _, itemType in ipairs({ ITEMTYPE_GLYPH_ARMOR, ITEMTYPE_GLYPH_JEWELRY, ITEMTYPE_GLYPH_WEAPON }) do IS_GLYPH[itemType] = true end
 
 local function GetSettings()
     return UA.settings.Junk
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- Rules (no game calls in here; the facts about the item are collected by GetItemFacts)
+-- Rules (no game calls in here; the facts about the item are collected by Junk.GetItemFacts)
 
 local function IsUpToQuality(quality, threshold)
     return threshold ~= QUALITY_OFF and quality <= threshold
 end
 
-local function EvaluateGear(item, group, rules)
-    local isKept = (item.isUncollectedSetPiece and rules.keepUncollectedSetPieces)
+-- Exceptions that keep weapons, armor and jewelry from being marked, sold or destroyed (stolen or not)
+function Junk.IsGearKept(item, rules)
+    return (item.isUncollectedSetPiece and rules.keepUncollectedSetPieces)
             or (item.isSet and rules.keepSets)
             or (item.traitInformation == ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED and rules.keepResearchable)
-    if isKept then return false end
+end
+
+-- Gear rules of one group of settings (not stolen: Junk.rules; stolen: Stolen settings): grid, ornate, intricate
+function Junk.MatchesGearRules(item, group, rules)
+    if Junk.IsGearKept(item, rules) then return false end
     if item.traitInformation == ITEM_TRAIT_INFORMATION_ORNATE and group.ornate then return true end
     if item.traitInformation == ITEM_TRAIT_INFORMATION_INTRICATE and group.intricate then return true end
-    local thresholds = group[GEAR_GROUP_KEY[item.gearType]]
-    return IsUpToQuality(item.quality, item.hasTrait and thresholds.withTrait or thresholds.noTrait)
+    return ItemKinds.MatchesGrid(item, group.gear[GEAR_KIND[item.gearType]])
 end
 
-local function EvaluateRules(item, rules)
-    local group = item.isStolen and rules.stolen or rules.notStolen
-    if item.itemType == ITEMTYPE_TRASH then return group.trash end
-    if item.itemType == ITEMTYPE_TREASURE then return group.treasures end
-    if item.gearType then return EvaluateGear(item, group, rules) end
-    if IS_GLYPH[item.itemType] and IsUpToQuality(item.quality, group.glyphs) then return true end
-    if item.isStolen then
-        local category = STOLEN_CATEGORY_BY_ITEM_TYPE[item.itemType]
-        return category ~= nil and group.categories[category] == true
-    end
-    return false
+local function IsJunkByRules(item, rules)
+    if item.itemType == ITEMTYPE_TRASH then return rules.trash end
+    if item.itemType == ITEMTYPE_TREASURE then return rules.treasures end
+    if item.gearType then return Junk.MatchesGearRules(item, rules, rules) end
+    if IS_GLYPH[item.itemType] then return IsUpToQuality(item.quality, rules.glyphs) end
+    return rules.sellToMerchant and item.isSellToMerchant
 end
 
--- item: table with itemType, gearType ("weapon"/"armor"/"jewelry"/nil), hasTrait, traitInformation, quality,
---       isStolen, isSet, isCrafted, isLocked, isProtected (FCO ItemSaver), isCompanion, isUncollectedSetPiece,
---       isPermanentJunk, sellValue, isFromExcludedSource
+-- item: facts from Junk.GetItemFacts. settings: Junk settings. stolenSettings: Stolen settings.
 -- Returns Junk.ACTION_JUNK, Junk.ACTION_DESTROY or nil.
-function Junk.Evaluate(item, settings)
+function Junk.Evaluate(item, settings, stolenSettings)
+    if item.kind == nil then return nil end -- items that are never touched (e.g. Wabbajack)
     if item.isCrafted or item.isLocked or item.isProtected then return nil end
     -- items taken from the bank, mail or guild store, or bought: only the player's own permanent junk list applies
     if item.isFromExcludedSource and not item.isPermanentJunk then return nil end
@@ -143,14 +94,22 @@ function Junk.Evaluate(item, settings)
         end
         return nil
     end
+    if item.isPermanentJunk and settings.permanent.enabled then return Junk.ACTION_JUNK end
+    if not settings.rules.enabled then return nil end
+    if ItemKinds.IsQuestProtected(item, settings.questProtection) then return nil end
 
-    local isJunk = (item.isPermanentJunk and settings.permanent.enabled)
-            or (settings.rules.enabled and EvaluateRules(item, settings.rules))
-    if not isJunk then return nil end
+    local destroy
+    if item.isStolen then
+        local action = UA.Stolen.GetAction(item, stolenSettings, settings.rules)
+        if action == UA.Stolen.ACTION_DESTROY then return Junk.ACTION_DESTROY end
+        if action ~= UA.Stolen.ACTION_SELL then return nil end
+        destroy = stolenSettings.destroy
+    else
+        if not IsJunkByRules(item, settings.rules) then return nil end
+        destroy = settings.destroy
+    end
 
-    local destroy = item.isStolen and settings.destroy.stolen or settings.destroy.junk
-    if destroy.enabled and not item.isFromExcludedSource
-            and item.sellValue <= destroy.maxValue and item.quality <= destroy.maxQuality then
+    if destroy.enabled and item.sellValue <= destroy.maxValue and item.quality <= destroy.maxQuality then
         return Junk.ACTION_DESTROY
     end
     return Junk.ACTION_JUNK
@@ -176,12 +135,15 @@ function Junk.IsItemFromExcludedSource()
             or SCENE_MANAGER:IsShowing("mailInbox") or SCENE_MANAGER:IsShowing("mailGamepad")
 end
 
-local function GetItemFacts(bagId, slotIndex)
+function Junk.GetItemFacts(bagId, slotIndex)
     local itemLink = Utils.GetItemLink(bagId, slotIndex)
-    local itemType = GetItemType(bagId, slotIndex)
+    local itemType, specializedItemType = GetItemType(bagId, slotIndex)
+    local itemId = GetItemId(bagId, slotIndex)
     local hasSet = GetItemLinkSetInfo(itemLink)
-    return {
+    local item = {
+        itemId = itemId,
         itemType = itemType,
+        specializedItemType = specializedItemType,
         gearType = GetGearType(itemType, itemLink),
         hasTrait = GetItemLinkTraitInfo(itemLink) ~= ITEM_TRAIT_TYPE_NONE,
         traitInformation = GetItemTraitInformation(bagId, slotIndex),
@@ -193,10 +155,14 @@ local function GetItemFacts(bagId, slotIndex)
         isProtected = UA.FCOIS.IsSellLocked(bagId, slotIndex),
         isCompanion = GetItemLinkActorCategory(itemLink) == GAMEPLAY_ACTOR_CATEGORY_COMPANION,
         isUncollectedSetPiece = IsItemLinkSetCollectionPiece(itemLink) and not IsItemSetCollectionPieceUnlocked(GetItemLinkItemId(itemLink)),
-        isPermanentJunk = GetSettings().permanent.items[GetItemId(bagId, slotIndex)] ~= nil,
-        sellValue = GetItemSellValueWithBonuses(bagId, slotIndex),
+        isPermanentJunk = GetSettings().permanent.items[itemId] ~= nil,
+        isSellToMerchant = GetItemLinkSellInformation(itemLink) == ITEM_SELL_INFORMATION_PRIORITY_SELL,
+        sellValue = GetItemSellValueWithBonuses(bagId, slotIndex) * GetSlotStackSize(bagId, slotIndex),
         isFromExcludedSource = Junk.IsItemFromExcludedSource(),
-    }, itemLink
+        treasureTypes = itemType == ITEMTYPE_TREASURE and ItemKinds.GetTreasureTypes(itemLink) or nil,
+    }
+    item.kind = ItemKinds.GetKind(item)
+    return item, itemLink
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -220,20 +186,16 @@ function Junk.DestroySlot(bagId, slotIndex)
     return true
 end
 
-local function HandleItem(bagId, slotIndex)
-    local facts, itemLink = GetItemFacts(bagId, slotIndex)
-    local action = Junk.Evaluate(facts, GetSettings())
+local function OnNewItem(_, bagId, slotIndex)
+    -- the slot can already be empty again, e.g. when Banking destroyed the item above a rule's amount first
+    if GetItemId(bagId, slotIndex) == 0 then return end
+    local item, itemLink = Junk.GetItemFacts(bagId, slotIndex)
+    local action = Junk.Evaluate(item, GetSettings(), UA.settings.Stolen)
     if action == Junk.ACTION_JUNK then
         MarkAsJunk(bagId, slotIndex, itemLink)
     elseif action == Junk.ACTION_DESTROY then
         Junk.DestroySlot(bagId, slotIndex)
     end
-end
-
-local function OnNewItem(_, bagId, slotIndex)
-    -- the slot can already be empty again, e.g. when Banking destroyed the item above a rule's amount first
-    if GetItemId(bagId, slotIndex) == 0 then return end
-    HandleItem(bagId, slotIndex)
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -313,7 +275,7 @@ function Junk.DestroyUnderMouse()
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- Selling
+-- Selling (merchants here, fences in Stolen.lua)
 
 local soldCount, soldGold = 0, 0
 
@@ -329,28 +291,22 @@ local function OnSellReceipt(_, _, quantity, money)
     end)
 end
 
-local function StartSellSummary()
+function Junk.StartSellSummary()
     soldCount, soldGold = 0, 0
     Events.Register("JunkSellReceipt", EVENT_SELL_RECEIPT, OnSellReceipt)
 end
 
--- Sells the given slots one after the other (the server needs a moment between two sales).
-local function SellSlots(slots)
-    local index = 0
-    local function SellNext()
-        index = index + 1
-        local slotIndex = slots[index]
-        if not slotIndex then return end
+-- Sells the given backpack slots one after the other (the server needs a moment between two sales).
+function Junk.SellSlots(slots)
+    Utils.RunQueue("JunkSell", slots, SELL_DELAY_MS, function(slotIndex)
         if IsItemJunk(BAG_BACKPACK, slotIndex) then
             SellInventoryItem(BAG_BACKPACK, slotIndex, GetSlotStackSize(BAG_BACKPACK, slotIndex))
         end
-        Events.CallLater("JunkSellNext", SELL_DELAY_MS, SellNext)
-    end
-    SellNext()
+    end)
 end
 
 -- Junk slots in the backpack that may be sold (not protected by FCO ItemSaver), stolen or not.
-local function GetSellableJunkSlots(stolen)
+function Junk.GetSellableJunkSlots(stolen)
     local slots, hasProtectedJunk = {}, false
     Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
         if IsItemJunk(BAG_BACKPACK, slotIndex) and IsItemStolen(BAG_BACKPACK, slotIndex) == stolen then
@@ -366,40 +322,26 @@ end
 
 function Junk.OnStoreOpened()
     if not GetSettings().sell.merchant then return false end
-    local slots, hasProtectedJunk = GetSellableJunkSlots(false)
+    local slots, hasProtectedJunk = Junk.GetSellableJunkSlots(false)
     if #slots == 0 then return false end
 
-    StartSellSummary()
+    Junk.StartSellSummary()
     if hasProtectedJunk then
-        SellSlots(slots)
+        Junk.SellSlots(slots)
     else
         SellAllJunk()
     end
     return true
 end
 
-local function OnFenceOpened(_, canSell)
-    if not canSell or not GetSettings().sell.fence then return end
-    local slots = GetSellableJunkSlots(true)
-    local totalSells, usedSells = GetFenceSellTransactionInfo()
-    local remainingSells = totalSells - usedSells
-    if #slots > remainingSells then
-        for index = #slots, remainingSells + 1, -1 do slots[index] = nil end
-        Utils.Print(SI_ULTRAASSISTANT_JUNK_CHAT_FENCE_LIMIT)
-    end
-    if #slots > 0 then
-        StartSellSummary()
-        SellSlots(slots)
-    end
-end
-
--- Stops selling when the store or fence window is closed before everything is sold.
+-- Stops selling and laundering when the store or fence window is closed before everything is done.
 function Junk.OnStoreClosed()
-    Events.Cancel("JunkSellNext")
+    Utils.StopQueue("JunkSell")
+    Utils.StopQueue("StolenLaunder")
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- Setup
+-- Setup and settings of older versions
 
 function Junk.UpdateEventRegistrations()
     -- only brand-new stacks: a stack that grows keeps its junk state anyway
@@ -407,69 +349,54 @@ function Junk.UpdateEventRegistrations()
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
             REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT,
             REGISTER_FILTER_IS_NEW_ITEM, true)
-    Events.SetRegistered(GetSettings().sell.fence, "JunkFence", EVENT_OPEN_FENCE, OnFenceOpened)
 end
 
--- Settings of version 2.0.0 had one set of rules for all items.
-local function MigrateSettings(settings)
+-- 2.0: one set of rules with "up to quality"; 2.1: notStolen / stolen groups with limits with / without trait.
+-- The stolen part is taken over by the Stolen module (it reads settings.rules.stolen before it is removed here).
+function Junk.MigrateSettings(settings)
     local rules = settings.rules
-    if rules.trash ~= nil then
-        rules.notStolen.trash, rules.notStolen.treasures, rules.notStolen.ornate = rules.trash, rules.treasures, rules.ornate
-        rules.stolen.trash, rules.stolen.treasures = rules.stolenTrash, rules.stolenTreasures
-        for oldKey, group in pairs({ weaponsQuality = "weapons", armorQuality = "armor", jewelryQuality = "jewelry" }) do
-            rules.notStolen[group].noTrait = rules[oldKey]
-            rules.notStolen[group].withTrait = rules[oldKey]
+    if rules.weaponsQuality ~= nil then -- 2.0
+        for oldKey, kind in pairs({ weaponsQuality = "weapons", armorQuality = "armor", jewelryQuality = "jewelry" }) do
+            rules.gear[kind] = ItemKinds.GridFromLimits(rules[oldKey], rules[oldKey])
             rules[oldKey] = nil
         end
-        rules.trash, rules.treasures, rules.ornate, rules.stolenTrash, rules.stolenTreasures, rules.includeSets = nil, nil, nil, nil, nil, nil
+        rules.legacyStolen = { trash = rules.stolenTrash, treasures = rules.stolenTreasures }
+        rules.stolenTrash, rules.stolenTreasures, rules.includeSets = nil, nil, nil
     end
-    if settings.destroy.worthlessJunk ~= nil then
-        settings.destroy.junk.enabled = settings.destroy.worthlessJunk
-        settings.destroy.worthlessJunk = nil
+    if rules.notStolen ~= nil then -- 2.1
+        local notStolen = rules.notStolen
+        for _, key in ipairs({ "trash", "treasures", "ornate", "intricate", "glyphs" }) do
+            if notStolen[key] ~= nil then rules[key] = notStolen[key] end
+        end
+        for _, kind in ipairs({ "weapons", "armor", "jewelry" }) do
+            if notStolen[kind] then rules.gear[kind] = ItemKinds.GridFromLimits(notStolen[kind].noTrait, notStolen[kind].withTrait) end
+        end
+        rules.legacyStolen = rules.stolen
+        rules.notStolen, rules.stolen = nil, nil
+    end
+    local destroy = settings.destroy
+    if destroy.worthlessJunk ~= nil then
+        destroy.enabled = destroy.worthlessJunk
+        destroy.worthlessJunk = nil
+    end
+    if type(destroy.junk) == "table" then
+        for key, value in pairs(destroy.junk) do destroy[key] = value end
+        settings.legacyStolenDestroy = destroy.stolen
+        destroy.junk, destroy.stolen = nil, nil
+    end
+    if settings.sell.fence ~= nil then
+        settings.legacyFenceSell = settings.sell.fence
+        settings.sell.fence = nil
     end
 end
-Junk.MigrateSettings = MigrateSettings
 
 function Junk:Initialize()
-    MigrateSettings(GetSettings())
+    Junk.MigrateSettings(GetSettings())
     Junk.UpdateEventRegistrations()
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Settings menu
-
-local STOLEN_CATEGORY_ORDER = {
-    { "materials", SI_ULTRAASSISTANT_JUNK_CATEGORY_MATERIALS }, { "boosters", SI_ULTRAASSISTANT_JUNK_CATEGORY_BOOSTERS },
-    { "runes", SI_ULTRAASSISTANT_JUNK_CATEGORY_RUNES }, { "glyphs", SI_ULTRAASSISTANT_JUNK_CATEGORY_GLYPHS },
-    { "ingredients", SI_ULTRAASSISTANT_JUNK_CATEGORY_INGREDIENTS }, { "potions", SI_ULTRAASSISTANT_JUNK_CATEGORY_POTIONS },
-    { "foodAndDrinks", SI_ULTRAASSISTANT_JUNK_CATEGORY_FOOD }, { "recipes", SI_ULTRAASSISTANT_JUNK_CATEGORY_RECIPES },
-    { "motifs", SI_ULTRAASSISTANT_JUNK_CATEGORY_MOTIFS }, { "furnishings", SI_ULTRAASSISTANT_JUNK_CATEGORY_FURNISHINGS },
-    { "soulGems", SI_ULTRAASSISTANT_JUNK_CATEGORY_SOUL_GEMS }, { "lockpicks", SI_ULTRAASSISTANT_JUNK_CATEGORY_LOCKPICKS },
-    { "tools", SI_ULTRAASSISTANT_JUNK_CATEGORY_TOOLS }, { "trophies", SI_ULTRAASSISTANT_JUNK_CATEGORY_TROPHIES },
-    { "containers", SI_ULTRAASSISTANT_JUNK_CATEGORY_CONTAINERS }, { "lures", SI_ULTRAASSISTANT_JUNK_CATEGORY_LURES },
-}
-
-local function IsRulesOff() return not GetSettings().rules.enabled end
-
--- Rule controls for one group of rules ("notStolen" or "stolen")
-local function AddRuleGroupControls(list, groupKey)
-    local Menu = UA.Menu
-    local rulesOff = { disabledBy = IsRulesOff }
-    local group = Menu.TableBinder(function() return GetSettings().rules[groupKey] end,
-            function() return UA.Settings.defaults.Junk.rules[groupKey] end)
-
-    list[#list + 1] = group.Checkbox(nil, "trash", SI_ULTRAASSISTANT_JUNK_RULES_TRASH, nil, rulesOff)
-    list[#list + 1] = group.Checkbox(nil, "treasures", SI_ULTRAASSISTANT_JUNK_RULES_TREASURES, nil, rulesOff)
-    for _, gear in ipairs({ { "weapons", SI_ULTRAASSISTANT_JUNK_RULES_WEAPONS_NO_TRAIT, SI_ULTRAASSISTANT_JUNK_RULES_WEAPONS_TRAIT },
-                            { "armor", SI_ULTRAASSISTANT_JUNK_RULES_ARMOR_NO_TRAIT, SI_ULTRAASSISTANT_JUNK_RULES_ARMOR_TRAIT },
-                            { "jewelry", SI_ULTRAASSISTANT_JUNK_RULES_JEWELRY_NO_TRAIT, SI_ULTRAASSISTANT_JUNK_RULES_JEWELRY_TRAIT } }) do
-        list[#list + 1] = group.QualityDropdown(gear[1], "noTrait", gear[2], SI_ULTRAASSISTANT_JUNK_RULES_GEAR_TOOLTIP, rulesOff)
-        list[#list + 1] = group.QualityDropdown(gear[1], "withTrait", gear[3], SI_ULTRAASSISTANT_JUNK_RULES_GEAR_TOOLTIP, rulesOff)
-    end
-    list[#list + 1] = group.Checkbox(nil, "ornate", SI_ULTRAASSISTANT_JUNK_RULES_ORNATE, SI_ULTRAASSISTANT_JUNK_RULES_ORNATE_TOOLTIP, rulesOff)
-    list[#list + 1] = group.Checkbox(nil, "intricate", SI_ULTRAASSISTANT_JUNK_RULES_INTRICATE, SI_ULTRAASSISTANT_JUNK_RULES_INTRICATE_TOOLTIP, rulesOff)
-    list[#list + 1] = group.QualityDropdown(nil, "glyphs", SI_ULTRAASSISTANT_JUNK_RULES_GLYPHS, nil, rulesOff)
-end
 
 local function GetQualityChoicesWithoutOff()
     local names, values = UA.Menu.GetQualityChoices()
@@ -478,20 +405,40 @@ local function GetQualityChoicesWithoutOff()
     return names, values
 end
 
-local function AddDestroyControls(list, key, enabledNameId)
-    local bind = UA.Menu.Binder("Junk")
+-- Grid controls of weapons / armor / jewelry: one dropdown per quality, plus the maximum value.
+-- bind: a binder of the settings table that holds "gear"; options: control options (e.g. disabledBy)
+function Junk.AddGearGridControls(list, bind, kind, headerId, options)
+    local Menu = UA.Menu
+    local choices = {
+        GetString(SI_ULTRAASSISTANT_GRID_KEEP), GetString(SI_ULTRAASSISTANT_GRID_NO_TRAIT),
+        GetString(SI_ULTRAASSISTANT_GRID_WITH_TRAIT), GetString(SI_ULTRAASSISTANT_GRID_ALWAYS),
+    }
+    local values = { ItemKinds.GRID_KEEP, ItemKinds.GRID_NO_TRAIT, ItemKinds.GRID_WITH_TRAIT, ItemKinds.GRID_ALWAYS }
+    list[#list + 1] = Menu.Header(headerId)
+    for _, quality in ipairs(ItemKinds.GRID_QUALITIES) do
+        local control = bind.Dropdown({ "gear", kind, "byQuality" }, quality, SI_ULTRAASSISTANT_GRID_QUALITY, SI_ULTRAASSISTANT_GRID_TOOLTIP,
+                choices, values, options)
+        control.name = GetItemQualityColor(quality):Colorize(GetString("SI_ITEMDISPLAYQUALITY", quality))
+        list[#list + 1] = control
+    end
+    list[#list + 1] = bind.Slider({ "gear", kind }, "maxValue", SI_ULTRAASSISTANT_GRID_MAX_VALUE, SI_ULTRAASSISTANT_GRID_MAX_VALUE_TOOLTIP,
+            0, 5000, 10, options)
+end
+
+function Junk.AddDestroyControls(list, bind, enabledNameId)
     local qualityNames, qualityValues = GetQualityChoicesWithoutOff()
-    local isOff = { disabledBy = function() return not GetSettings().destroy[key].enabled end }
-    list[#list + 1] = bind.Checkbox({ "destroy", key }, "enabled", enabledNameId, SI_ULTRAASSISTANT_JUNK_DESTROY_ENABLED_TOOLTIP,
+    local isOff = { disabledBy = "destroy" }
+    list[#list + 1] = bind.Checkbox("destroy", "enabled", enabledNameId, SI_ULTRAASSISTANT_JUNK_DESTROY_ENABLED_TOOLTIP,
             { warningId = SI_ULTRAASSISTANT_JUNK_DESTROY_WARNING })
-    list[#list + 1] = bind.Slider({ "destroy", key }, "maxValue", SI_ULTRAASSISTANT_JUNK_DESTROY_MAX_VALUE, SI_ULTRAASSISTANT_JUNK_DESTROY_MAX_VALUE_TOOLTIP, 0, 1000, 1, isOff)
-    list[#list + 1] = bind.Dropdown({ "destroy", key }, "maxQuality", SI_ULTRAASSISTANT_JUNK_DESTROY_MAX_QUALITY, nil, qualityNames, qualityValues, isOff)
+    list[#list + 1] = bind.Slider("destroy", "maxValue", SI_ULTRAASSISTANT_JUNK_DESTROY_MAX_VALUE, SI_ULTRAASSISTANT_JUNK_DESTROY_MAX_VALUE_TOOLTIP, 0, 1000, 1, isOff)
+    list[#list + 1] = bind.Dropdown("destroy", "maxQuality", SI_ULTRAASSISTANT_JUNK_DESTROY_MAX_QUALITY, nil, qualityNames, qualityValues, isOff)
 end
 
 function Junk:BuildMenu(controls)
     local Menu = UA.Menu
     local bind = Menu.Binder("Junk")
-    local rulesOff = { disabledBy = IsRulesOff }
+    local rules = Menu.TableBinder(function() return GetSettings().rules end, function() return UA.Settings.defaults.Junk.rules end)
+    local rulesOff = { disabledBy = function() return not GetSettings().rules.enabled end }
     local companionNames = {
         GetString(SI_ULTRAASSISTANT_JUNK_COMPANION_ACTION_NONE),
         GetString(SI_ULTRAASSISTANT_JUNK_COMPANION_ACTION_JUNK),
@@ -500,20 +447,35 @@ function Junk:BuildMenu(controls)
     local companionValues = { Junk.ACTION_NONE, Junk.ACTION_JUNK, Junk.ACTION_DESTROY }
     local qualityNames, qualityValues = GetQualityChoicesWithoutOff()
 
-    -- Junk (items that are not stolen)
-    local junk = {
-        Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_RULES),
-        bind.Checkbox("rules", "enabled", SI_ULTRAASSISTANT_JUNK_RULES_ENABLED, SI_ULTRAASSISTANT_JUNK_RULES_ENABLED_TOOLTIP),
-        Menu.Description(SI_ULTRAASSISTANT_JUNK_RULES_DESCRIPTION),
-    }
-    AddRuleGroupControls(junk, "notStolen")
+    local list = {}
+    local function Add(control) list[#list + 1] = control end
 
-    local function Add(control) junk[#junk + 1] = control end
+    Add(Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_RULES))
+    Add(bind.Checkbox("rules", "enabled", SI_ULTRAASSISTANT_JUNK_RULES_ENABLED, SI_ULTRAASSISTANT_JUNK_RULES_ENABLED_TOOLTIP))
+    Add(Menu.Description(SI_ULTRAASSISTANT_JUNK_RULES_DESCRIPTION))
+    Add(rules.Checkbox(nil, "trash", SI_ULTRAASSISTANT_JUNK_RULES_TRASH, nil, rulesOff))
+    Add(rules.Checkbox(nil, "treasures", SI_ULTRAASSISTANT_JUNK_RULES_TREASURES, nil, rulesOff))
+    Add(rules.Checkbox(nil, "sellToMerchant", SI_ULTRAASSISTANT_JUNK_RULES_SELL_TO_MERCHANT, SI_ULTRAASSISTANT_JUNK_RULES_SELL_TO_MERCHANT_TOOLTIP, rulesOff))
+    Add(rules.QualityDropdown(nil, "glyphs", SI_ULTRAASSISTANT_JUNK_RULES_GLYPHS, nil, rulesOff))
+
+    Junk.AddGearGridControls(list, rules, "weapons", SI_ULTRAASSISTANT_GRID_HEADER_WEAPONS, rulesOff)
+    Junk.AddGearGridControls(list, rules, "armor", SI_ULTRAASSISTANT_GRID_HEADER_ARMOR, rulesOff)
+    Junk.AddGearGridControls(list, rules, "jewelry", SI_ULTRAASSISTANT_GRID_HEADER_JEWELRY, rulesOff)
+    Add(Menu.Header(SI_ULTRAASSISTANT_GRID_HEADER_TRAITS))
+    Add(rules.Checkbox(nil, "ornate", SI_ULTRAASSISTANT_JUNK_RULES_ORNATE, SI_ULTRAASSISTANT_JUNK_RULES_ORNATE_TOOLTIP, rulesOff))
+    Add(rules.Checkbox(nil, "intricate", SI_ULTRAASSISTANT_JUNK_RULES_INTRICATE, SI_ULTRAASSISTANT_JUNK_RULES_INTRICATE_TOOLTIP, rulesOff))
+
     Add(Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_KEEP))
-    Add(bind.Checkbox("rules", "keepSets", SI_ULTRAASSISTANT_JUNK_KEEP_SETS, SI_ULTRAASSISTANT_JUNK_KEEP_SETS_TOOLTIP, rulesOff))
-    Add(bind.Checkbox("rules", "keepResearchable", SI_ULTRAASSISTANT_JUNK_KEEP_RESEARCHABLE, SI_ULTRAASSISTANT_JUNK_KEEP_RESEARCHABLE_TOOLTIP, rulesOff))
-    Add(bind.Checkbox("rules", "keepUncollectedSetPieces", SI_ULTRAASSISTANT_JUNK_KEEP_SET_COLLECTION, SI_ULTRAASSISTANT_JUNK_KEEP_SET_COLLECTION_TOOLTIP, rulesOff))
+    Add(rules.Checkbox(nil, "keepSets", SI_ULTRAASSISTANT_JUNK_KEEP_SETS, SI_ULTRAASSISTANT_JUNK_KEEP_SETS_TOOLTIP, rulesOff))
+    Add(rules.Checkbox(nil, "keepResearchable", SI_ULTRAASSISTANT_JUNK_KEEP_RESEARCHABLE, SI_ULTRAASSISTANT_JUNK_KEEP_RESEARCHABLE_TOOLTIP, rulesOff))
+    Add(rules.Checkbox(nil, "keepUncollectedSetPieces", SI_ULTRAASSISTANT_JUNK_KEEP_SET_COLLECTION, SI_ULTRAASSISTANT_JUNK_KEEP_SET_COLLECTION_TOOLTIP, rulesOff))
     Add(Menu.Description(SI_ULTRAASSISTANT_JUNK_KEEP_ALWAYS))
+
+    Add(Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_QUESTS))
+    Add(Menu.Description(SI_ULTRAASSISTANT_JUNK_QUESTS_DESCRIPTION))
+    for _, protection in ipairs(ItemKinds.QUEST_PROTECTIONS) do
+        Add(bind.Checkbox("questProtection", protection[1], protection[2], nil, rulesOff))
+    end
 
     Add(Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_COMPANION))
     Add(bind.Dropdown("companion", "action", SI_ULTRAASSISTANT_JUNK_COMPANION_ACTION, SI_ULTRAASSISTANT_JUNK_COMPANION_ACTION_TOOLTIP, companionNames, companionValues))
@@ -531,7 +493,7 @@ function Junk:BuildMenu(controls)
     Add(bind.Checkbox("sell", "merchant", SI_ULTRAASSISTANT_JUNK_SELL_MERCHANT, SI_ULTRAASSISTANT_JUNK_SELL_MERCHANT_TOOLTIP))
 
     Add(Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_DESTROY))
-    AddDestroyControls(junk, "junk", SI_ULTRAASSISTANT_JUNK_DESTROY_JUNK)
+    Junk.AddDestroyControls(list, bind, SI_ULTRAASSISTANT_JUNK_DESTROY_JUNK)
 
     Add(Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_KEYS))
     Add(Menu.Description(SI_ULTRAASSISTANT_JUNK_KEYS_DESCRIPTION))
@@ -539,24 +501,5 @@ function Junk:BuildMenu(controls)
 
     Add(Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_CHAT))
     Add(bind.Checkbox("chat", "showMarked", SI_ULTRAASSISTANT_JUNK_CHAT_SHOW_MARKED))
-    Menu.AddSubmenu(controls, SI_ULTRAASSISTANT_JUNK_MENU, junk)
-
-    -- Stolen items
-    local stolen = {
-        Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_STOLEN),
-        Menu.Description(SI_ULTRAASSISTANT_JUNK_STOLEN_DESCRIPTION),
-    }
-    AddRuleGroupControls(stolen, "stolen")
-    stolen[#stolen + 1] = Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_STOLEN_OTHER)
-    local categories = Menu.TableBinder(function() return GetSettings().rules.stolen.categories end,
-            function() return UA.Settings.defaults.Junk.rules.stolen.categories end)
-    for _, entry in ipairs(STOLEN_CATEGORY_ORDER) do
-        stolen[#stolen + 1] = categories.Checkbox(nil, entry[1], entry[2], nil, rulesOff)
-    end
-    stolen[#stolen + 1] = Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_FENCE)
-    stolen[#stolen + 1] = bind.Checkbox("sell", "fence", SI_ULTRAASSISTANT_JUNK_SELL_FENCE, SI_ULTRAASSISTANT_JUNK_SELL_FENCE_TOOLTIP,
-            { onChange = Junk.UpdateEventRegistrations })
-    stolen[#stolen + 1] = Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_DESTROY_STOLEN)
-    AddDestroyControls(stolen, "stolen", SI_ULTRAASSISTANT_JUNK_DESTROY_STOLEN)
-    Menu.AddSubmenu(controls, SI_ULTRAASSISTANT_STOLEN_MENU, stolen)
+    Menu.AddSubmenu(controls, SI_ULTRAASSISTANT_JUNK_MENU, list)
 end

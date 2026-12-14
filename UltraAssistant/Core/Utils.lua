@@ -98,6 +98,59 @@ function Utils.GetBagAndSlotUnderMouse()
     end
 end
 
+-- Uses an item (UseItem is a protected function: only out of combat). Returns true when the game accepted the call.
+function Utils.UseItem(bagId, slotIndex)
+    if IsProtectedFunction("UseItem") then
+        return CallSecureProtected("UseItem", bagId, slotIndex)
+    end
+    UseItem(bagId, slotIndex)
+    return true
+end
+
+function Utils.EquipItem(bagId, slotIndex, equipSlot)
+    if IsProtectedFunction("RequestEquipItem") then
+        CallSecureProtected("RequestEquipItem", bagId, slotIndex, BAG_WORN, equipSlot)
+    else
+        RequestEquipItem(bagId, slotIndex, BAG_WORN, equipSlot)
+    end
+end
+
+function Utils.SelectSlotItem(bagId, slotIndex, actionSlotIndex, hotbarCategory)
+    if IsProtectedFunction("SelectSlotItem") then
+        CallSecureProtected("SelectSlotItem", bagId, slotIndex, actionSlotIndex, hotbarCategory)
+    else
+        SelectSlotItem(bagId, slotIndex, actionSlotIndex, hotbarCategory)
+    end
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Queues: runs action(entry) for each entry with a pause in between (the server needs time between two actions)
+
+local queues = {}
+
+function Utils.RunQueue(id, entries, delayMs, action, onDone)
+    local index = 0
+    queues[id] = true
+    local function RunNext()
+        if not queues[id] then return end
+        index = index + 1
+        local entry = entries[index]
+        if entry == nil then
+            queues[id] = nil
+            if onDone then onDone() end
+            return
+        end
+        action(entry)
+        UA.Events.CallLater("Queue_" .. id, delayMs, RunNext)
+    end
+    RunNext()
+end
+
+function Utils.StopQueue(id)
+    queues[id] = nil
+    UA.Events.Cancel("Queue_" .. id)
+end
+
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Tables
 

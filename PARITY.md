@@ -1,9 +1,10 @@
 # Feature parity with Personal Assistant
 
 Ultra Assistant 2 is written from scratch. This list compares its features with those of Personal Assistant, so nothing
-is forgotten. ✅ = done (version), 🔜 = planned (version), ➕ = only in Ultra Assistant.
+is forgotten. ✅ = also in Personal Assistant, ➕ = only in Ultra Assistant (or done differently and more detailed).
+Since version 2.2.0 every Personal Assistant feature on this list is in Ultra Assistant.
 
-## Repair
+## Repair & shopping
 | Feature | Status |
 |---|---|
 | Repair equipped items with gold at merchants, below a condition | ✅ 2.0 |
@@ -13,33 +14,43 @@ is forgotten. ✅ = done (version), 🔜 = planned (version), ➕ = only in Ultr
 | Recharge weapons with soul gems, warning when they run low | ✅ 2.0 |
 | Buy repair kits at merchants | ✅ 2.0 |
 | Buy Bridge and Milegate repair kits (Cyrodiil) | ✅ 2.0 |
-| Buy soul gems at merchants | 🔜 2.2 |
-| Buy siege items at siege merchants | 🔜 2.2 |
+| Buy filled / empty soul gems and lockpicks at merchants | ✅ 2.2 |
+| Buy siege items at siege merchants (Alliance Points) | ✅ 2.2 |
+| **Any** item kept in stock: right-click > *Keep in stock*, with the amount | ➕ 2.2 |
 | Safety stop when kits or soul gems keep failing | ➕ 2.0 |
 
-## Junk
+## Junk (items that are not stolen)
 | Feature | Status |
 |---|---|
-| Trash, treasures | ✅ 2.0 |
+| Trash, treasures, "sell to a merchant" items | ✅ 2.2 |
 | Weapons / armor / jewelry by quality | ✅ 2.0 |
-| Separate quality for items **with** and **without** a trait | ➕ 2.1 |
-| Separate rules for stolen and not stolen items | ➕ 2.1 |
+| **Quality × trait grid:** for every quality *keep / without trait / with trait / with or without trait* | ➕ 2.2 |
+| **Maximum value** per weapons / armor / jewelry grid (slider) | ➕ 2.2 |
 | Ornate, intricate | ✅ 2.1 |
 | Glyphs by quality | ➕ 2.1 |
 | Keep set items, researchable traits, uncollected set pieces | ✅ 2.0 |
-| Stolen materials, boosters, runes, glyphs, furnishings, soul gems, lockpicks, tools/repair kits, trophies (maps), containers, recipes, motifs | ✅ 2.1 |
-| Stolen potions/poisons, food/drinks, ingredients, bait | ➕ 2.1 |
+| Quest protections: Nibbles and Bits, Morsels and Pecks, A Matter of Leisure / Respect / Tributes, The Covetous Countess, New Life Festival rare fish | ✅ 2.2 |
+| Never touched: Wabbajack, Nowhere keys | ✅ 2.2 |
 | Companion items by quality: keep / junk / destroy | ✅ 2.0 |
 | Permanent junk list (key binding and right-click menu) | ✅ 2.0 / 2.1 |
 | Ignore crafted items and items from the mail | ✅ 2.0 (also bank, guild store, bought items) |
 | Sell junk at merchants (FCO ItemSaver protection respected) | ✅ 2.0 |
-| Sell stolen junk at fences within the daily limit | ✅ 2.0 |
-| Destroy junk by maximum value and quality (stolen and not stolen) | ✅ 2.1 |
+| Destroy junk by maximum value and quality | ✅ 2.1 |
 | Keys: mark / unmark junk, permanent junk, destroy item (with quality limit) | ✅ 2.1 |
-| Trash / treasure exceptions for quest items (e.g. Nibbles and Bits, Covetous Countess treasures, rare fish) | 🔜 2.2 |
-| Quest items as junk (Clockwork City, Thieves Guild, New Life Festival) | 🔜 2.2 |
-| Launder stolen items at fences by category | 🔜 2.3 |
-| Sell junk to Pirharri the Smuggler | 🔜 2.3 |
+
+## Stolen items & fence
+| Feature | Status |
+|---|---|
+| An action for every kind of stolen item: keep / launder / sell / destroy (28 kinds) | ✅ 2.2 |
+| Stolen weapons / armor / jewelry with their **own** quality × trait grid and value slider | ➕ 2.2 |
+| Stolen ornate, intricate, glyphs by quality | ✅ 2.2 |
+| Treasure maps, edicts, lockpicks, containers, recipes, motifs, furnishings, potions, solvents, reagents, ingredients, food, drinks, materials, style materials, trait stones, boosters, soul gems, tools, bait | ✅ 2.2 |
+| Sell stolen junk at fences within the daily limit | ✅ 2.0 |
+| Launder at fences within the daily limit **and your gold** | ✅ 2.2 |
+| Optional: also at Pirharri the Smuggler | ✅ 2.2 |
+| Show the sales and launders left | ✅ 2.2 |
+| Destroy cheap stolen junk (own value and quality limits) | ✅ 2.1 |
+| FCO ItemSaver fence and launder protection | ✅ 2.2 |
 
 ## Banking
 | Feature | Status |
@@ -49,41 +60,46 @@ is forgotten. ✅ = done (version), 🔜 = planned (version), ➕ = only in Ultr
 | Bank, house storage **and guild banks** as rule targets | ➕ 2.1 |
 | Destroy looted items above a rule's amount (only the looted excess) | ➕ 2.1 |
 | Currencies: gold, Alliance Points, Tel Var, writ vouchers (min / max) | ✅ 2.1 |
-| Fill existing stacks first, exclude junk, respect FCO ItemSaver | ✅ 2.1 |
-| Crafting materials by category | 🔜 2.2 |
-| Recipes, motifs, style pages (known / unknown), master writs, holiday writs, glyphs, potions, food, treasure maps, fragments, survey reports, intricate, ornate | 🔜 2.2 |
-| Siege items (AvA) | 🔜 2.2 |
-| Withdraw from the bank | 🔜 2.2 |
-| Stack bags after banking | 🔜 2.2 |
+| Fill existing stacks first, exclude junk and stolen items, respect FCO ItemSaver | ✅ 2.1 / 2.2 |
+| 32 categories: crafting materials of every craft, style materials, trait stones, furnishing materials, recipes / motifs / style pages / scribing (known and unknown), master writs, holiday writs, glyphs, potions, food, treasure maps, survey reports, fragments, intricate, ornate, furnishings, siege, soul gems, tools | ✅ 2.2 |
+| Per category: deposit / withdraw at the bank | ✅ 2.2 |
+| Per category: deposit / withdraw at **house storage** | ➕ 2.2 |
+| Per category: deposit at a **guild bank** you choose (bound items stay) | ➕ 2.2 |
+| Stack bank and backpack after banking | ✅ 2.2 |
 
 ## Loot
 | Feature | Status |
 |---|---|
-| Messages: unknown recipes / plans, motifs, scribing scripts / grimoires, researchable traits, uncollected set pieces | ✅ 2.0 |
+| Messages: unknown recipes / plans, motifs, style pages, scribing scripts / grimoires, researchable traits, uncollected set pieces | ✅ 2.0 / 2.2 |
 | Auto loot | ✅ 2.0 |
-| Leave cheap recipes, scribing items and furnishings behind (Tamriel Trade Centre prices) | ➕ 2.0 |
-| Messages for unknown style pages | 🔜 2.2 |
-| Learn recipes, plans, motifs, style pages, scripts, grimoires automatically | 🔜 2.2 |
-| Bind uncollected set pieces automatically | 🔜 2.2 |
-| Fillet fish, combine fragments automatically | 🔜 2.2 |
-| Low backpack space warning | 🔜 2.2 |
-| Known / unknown icons in the inventory | 🔜 2.2 |
-| Mark known recipes / motifs as junk | 🔜 2.2 |
+| Leave cheap recipes, scribing items and furnishings behind (**Tamriel Trade Centre prices**) | ➕ 2.0 |
+| Learn recipes, plans, motifs, style pages, scripts, grimoires automatically (out of combat, motif book closed) | ✅ 2.2 |
+| Mark known ones as junk, each kind on its own | ✅ 2.2 |
+| … but not while another character still needs it (LibCharacterKnowledge) | ✅ 2.2 |
+| Bind uncollected set pieces automatically | ✅ 2.2 |
+| Fillet fish (not during the New Life fishing quest), combine fragments automatically | ✅ 2.2 |
+| Low / full backpack warning | ✅ 2.2 |
+| Icons in the inventory, bank, house storage, guild bank and craft bag: unknown / known, uncollected set pieces, companion items | ✅ 2.2 |
 
-## Worker (crafting stations)
+## Crafting stations
 | Feature | Status |
 |---|---|
-| Deconstruct by quality (sets, intricate, ornate, known / unknown traits, protect uncollected) | 🔜 2.3 |
-| Refine raw materials | 🔜 2.3 |
-| Research traits | 🔜 2.3 |
-| Leave the station when done | 🔜 2.3 |
+| Research traits (free slots only, busy lines skipped, sets optional) | ✅ 2.2 |
+| Refine raw materials (backpack and craft bag) | ✅ 2.2 |
+| Deconstruct weapons / armor / jewelry with the quality × trait grid and value slider | ➕ 2.2 |
+| Deconstruct glyphs by quality, ornate, intricate; keep sets, researchable, uncollected, crafted; junk and bank optional | ✅ 2.2 |
+| Leave the station when done | ✅ 2.2 |
+| FCO ItemSaver research / refine / deconstruct protection | ✅ 2.2 |
 
-## Consume
+## Food, potions & poisons
 | Feature | Status |
 |---|---|
-| Renew food / drink buff | 🔜 2.3 |
-| Renew experience buff | 🔜 2.3 |
-| Potions and poisons (small stacks first) | 🔜 2.3 |
+| Renew the food / drink buff (item chosen with a right-click, per character) | ✅ 2.2 |
+| Renew the experience scroll (or another long) buff | ✅ 2.2 |
+| Refill empty potion quickslots after combat (same potion, or another one; small stacks first) | ✅ 2.2 |
+| Reapply poisons after combat (main and backup weapons) | ✅ 2.2 |
+
+The game does not let add-ons drink potions or use items during combat, so no add-on can do that.
 
 ## General
 | Feature | Status |
@@ -91,7 +107,7 @@ is forgotten. ✅ = done (version), 🔜 = planned (version), ➕ = only in Ultr
 | Settings per account and server, or per character (by character ID) | ✅ 2.0 |
 | Import / export of settings | ✅ 2.0 |
 | Silent mode | ✅ 2.0 |
-| FCO ItemSaver: per-panel protection (sell, fence, destroy, bank / house / guild deposit) | ✅ 2.0 / 2.1 |
-| Teleport to the primary house | 🔜 2.2 |
-| Welcome message | 🔜 2.2 |
-| LibCharacterKnowledge (recipes known by other characters) | 🔜 2.2 |
+| Welcome message | ✅ 2.2 |
+| Travel to the primary house (`/ua home` and a key) | ✅ 2.2 |
+| FCO ItemSaver: per-panel protection (sell, fence, launder, destroy, deposits, withdrawals, research, refine, deconstruct) | ✅ 2.0 / 2.2 |
+| Tested outside the game in Lua 5.1 against a simulated game API (about 2000 checks) | ➕ 2.0 |

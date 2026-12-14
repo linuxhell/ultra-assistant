@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.2.0
+Everything Personal Assistant does is now in Ultra Assistant (see [PARITY.md](PARITY.md)), plus more.
+
+- **Junk, rebuilt around a quality × trait grid:** for weapons, armor and jewelry, every quality (normal to legendary)
+  has its own choice: *Keep*, *Without trait*, *With trait* or *With or without trait*; plus a maximum value slider.
+  Also items the game marks as "sell to a merchant".
+- **Quest protections:** Nibbles and Bits, Morsels and Pecks, A Matter of Leisure / Respect / Tributes, The Covetous
+  Countess, New Life Festival rare fish. The Wabbajack and Nowhere keys are never touched.
+- **Stolen items & fence (own section):** keep / launder / sell / destroy for each of 28 kinds of stolen items; stolen
+  weapons, armor and jewelry with their own grid; laundering at fences within the daily limit and your gold; fence
+  limits shown; Pirharri the Smuggler optional.
+- **Shopping (own section):** soul gems, lockpicks, repair kits, and **any item** with a right-click > *Keep in stock*;
+  Alliance Points optional (siege merchants). `/ua shop`.
+- **Banking by category:** 32 categories, each with bank deposit / withdraw, house storage deposit / withdraw or guild
+  bank deposit (guild of your choice). Stolen items are never deposited, bound items never go to a guild bank; bank and
+  backpack are stacked afterwards.
+- **Loot:** learn recipes, plans, motifs, style pages, scripts and grimoires automatically; mark known ones as junk
+  (not while another character still needs them, with LibCharacterKnowledge); bind uncollected set pieces; fillet
+  fish; combine fragments; backpack space warnings; icons in the inventory lists; style page notifications.
+- **Crafting stations (new):** research, refine (also from the craft bag), deconstruct with the quality × trait grid,
+  leave the station when done.
+- **Food, potions & poisons (new):** keep the food / drink and experience scroll buffs up (chosen with a right-click,
+  per character); refill empty potion quickslots and reapply poisons after combat.
+- **General:** welcome message; travel to your primary house (`/ua home` and a key).
+- Fixed: unknown recipes left in a loot window could be left behind by the price filter.
+- Settings of 2.0 and 2.1 are taken over (quality limits become grids).
+
 ## 2.1.0
 - **Junk, much more detailed:** separate rules for stolen and not stolen items; weapons, armor and jewelry each with
   one quality limit for items **with** a trait and one for items **without** a trait; intricate items; glyphs by quality.
