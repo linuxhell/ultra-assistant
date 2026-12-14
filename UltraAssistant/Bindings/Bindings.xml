@@ -1,0 +1,12 @@
+<Bindings>
+    <Layer name="SI_KEYBINDINGS_CATEGORY_GENERAL">
+        <Category name="Ultra Assistant">
+            <Action name="ULTRAASSISTANT_TOGGLE_PERMANENT_JUNK">
+                <Down>UltraAssistant.Junk.TogglePermanentJunkUnderMouse()</Down>
+            </Action>
+            <Action name="ULTRAASSISTANT_OPEN_SETTINGS">
+                <Down>UltraAssistant.Menu.Open()</Down>
+            </Action>
+        </Category>
+    </Layer>
+</Bindings>
