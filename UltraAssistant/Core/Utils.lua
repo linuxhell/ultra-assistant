@@ -64,6 +64,24 @@ function Utils.CountItemId(bagId, itemId)
     return count
 end
 
+-- Moves (part of) a stack. RequestMoveItem is a protected function: it is called through CallSecureProtected,
+-- which only works out of combat.
+function Utils.MoveItem(sourceBag, sourceSlot, targetBag, targetSlot, quantity)
+    if IsProtectedFunction("RequestMoveItem") then
+        CallSecureProtected("RequestMoveItem", sourceBag, sourceSlot, targetBag, targetSlot, quantity)
+    else
+        RequestMoveItem(sourceBag, sourceSlot, targetBag, targetSlot, quantity)
+    end
+end
+
+function Utils.TransferToGuildBank(sourceBag, sourceSlot)
+    if IsProtectedFunction("TransferToGuildBank") then
+        CallSecureProtected("TransferToGuildBank", sourceBag, sourceSlot)
+    else
+        TransferToGuildBank(sourceBag, sourceSlot)
+    end
+end
+
 -- Bag and slot of the inventory row under the mouse cursor, or nil.
 function Utils.GetBagAndSlotUnderMouse()
     local control = moc()

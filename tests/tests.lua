@@ -13,7 +13,9 @@ end
 
 local function reset()
     T.chat, T.calls = {}, {}
-    T.bags = { [BAG_WORN] = {}, [BAG_BACKPACK] = {}, [BAG_BANK] = {} }
+    T.ResetBags()
+    T.currencies = { [CURRENCY_LOCATION_BANK] = {} }
+    T.fireMoveEvents, T.bagSizes = true, nil
     T.updates, T.gold, T.interaction, T.dead, T.inCombat, T.mailOpen = {}, 1000, INTERACTION_NONE, false, false, false
     T.store, T.prices, T.loot = {}, {}, { items = {}, currency = {} }
     FCOIS = nil
@@ -34,7 +36,7 @@ do
     check(T.panel and T.panel.data.name == "Ultra Assistant", "panel registered")
     local topLevel = {}
     for _, control in ipairs(controls) do topLevel[#topLevel + 1] = control.type .. ":" .. tostring(control.name) end
-    local expected = "header:General|description:nil|checkbox:Silent mode|checkbox:Own settings for this character|submenu:Repair|submenu:Junk|submenu:Loot|submenu:Import / Export"
+    local expected = "header:General|description:nil|checkbox:Silent mode|checkbox:Own settings for this character|submenu:Repair|submenu:Junk|submenu:Stolen items|submenu:Banking|submenu:Loot|submenu:Import / Export"
     check(table.concat(topLevel, "|") == expected, "top level layout: " .. table.concat(topLevel, "|"))
 
     local count = 0
@@ -86,12 +88,18 @@ end
 do
     reset()
     local settings = UA.Utils.DeepCopy(UA.Settings.defaults.Junk)
+    local notStolen, stolen = settings.rules.notStolen, settings.rules.stolen
     local function evaluate(item) return UA.Junk.Evaluate(item, settings) end
     local base = { itemType = ITEMTYPE_TRASH, quality = 1, sellValue = 5, traitInformation = ITEM_TRAIT_INFORMATION_NONE }
     local function with(changes)
         local item = {}
         for k, v in pairs(base) do item[k] = v end
         for k, v in pairs(changes) do item[k] = v end
+        return item
+    end
+    local function gear(gearType, quality, changes)
+        local item = with({ itemType = gearType == "weapon" and ITEMTYPE_WEAPON or ITEMTYPE_ARMOR, gearType = gearType, quality = quality })
+        for k, v in pairs(changes or {}) do item[k] = v end
         return item
     end
 
@@ -102,33 +110,76 @@ do
     check(evaluate(with({ isFromExcludedSource = true })) == nil, "bank/mail items left alone")
     check(evaluate(with({ isFromExcludedSource = true, itemType = ITEMTYPE_POTION, isPermanentJunk = true })) == "junk", "permanent junk applies everywhere")
     check(evaluate(with({ itemType = ITEMTYPE_TREASURE })) == nil, "treasure kept by default")
-    check(evaluate(with({ itemType = ITEMTYPE_TREASURE, isStolen = true })) == nil, "stolen treasure kept by default")
     check(evaluate(with({ isStolen = true })) == "junk", "stolen trash junk")
+    notStolen.trash = false
+    check(evaluate(base) == nil and evaluate(with({ isStolen = true })) == "junk", "trash rules are separate for stolen and not stolen")
 
-    local weapon = with({ itemType = ITEMTYPE_WEAPON, gearType = "weapon", quality = 2 })
-    check(evaluate(weapon) == nil, "gear rules off by default")
-    settings.rules.weaponsQuality = 2
-    check(evaluate(weapon) == "junk", "weapon up to quality")
-    check(evaluate(with({ itemType = ITEMTYPE_WEAPON, gearType = "weapon", quality = 3 })) == nil, "better weapon kept")
-    check(evaluate(with({ itemType = ITEMTYPE_WEAPON, gearType = "weapon", quality = 2, isSet = true })) == nil, "set kept")
-    check(evaluate(with({ itemType = ITEMTYPE_WEAPON, gearType = "weapon", quality = 2, traitInformation = ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED })) == nil, "researchable kept")
-    check(evaluate(with({ itemType = ITEMTYPE_WEAPON, gearType = "weapon", quality = 2, isUncollectedSetPiece = true })) == nil, "uncollected kept")
-    check(evaluate(with({ itemType = ITEMTYPE_ARMOR, gearType = "armor", quality = 0 })) == nil, "armor uses its own setting")
-    settings.rules.ornate = true
-    check(evaluate(with({ itemType = ITEMTYPE_ARMOR, gearType = "armor", quality = 5, traitInformation = ITEM_TRAIT_INFORMATION_ORNATE })) == "junk", "ornate any quality")
+    -- trait / no trait
+    check(evaluate(gear("weapon", 2)) == nil, "gear rules off by default")
+    notStolen.weapons.noTrait = 2
+    check(evaluate(gear("weapon", 2)) == "junk", "green weapon without trait")
+    check(evaluate(gear("weapon", 2, { hasTrait = true })) == nil, "green weapon with trait kept")
+    notStolen.weapons.withTrait = 1
+    check(evaluate(gear("weapon", 1, { hasTrait = true })) == "junk", "white weapon with trait")
+    check(evaluate(gear("weapon", 2, { hasTrait = true })) == nil, "green weapon with trait still kept")
+    check(evaluate(gear("weapon", 2, { isStolen = true })) == nil, "stolen weapons use the stolen rules")
+    stolen.weapons.noTrait = 3
+    check(evaluate(gear("weapon", 3, { isStolen = true })) == "junk", "stolen blue weapon without trait")
+    check(evaluate(gear("armor", 0)) == nil, "armor uses its own setting")
+    notStolen.jewelry.withTrait = 2
+    check(evaluate(gear("jewelry", 2, { hasTrait = true, itemType = ITEMTYPE_ARMOR })) == "junk", "jewelry with trait")
+    check(evaluate(gear("weapon", 2, { isSet = true })) == nil, "set kept")
+    check(evaluate(gear("weapon", 2, { traitInformation = ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED })) == nil, "researchable kept")
+    check(evaluate(gear("weapon", 2, { isUncollectedSetPiece = true })) == nil, "uncollected kept")
+    notStolen.ornate, notStolen.intricate = true, true
+    check(evaluate(gear("armor", 5, { hasTrait = true, traitInformation = ITEM_TRAIT_INFORMATION_ORNATE })) == "junk", "ornate any quality")
+    check(evaluate(gear("armor", 5, { hasTrait = true, traitInformation = ITEM_TRAIT_INFORMATION_INTRICATE })) == "junk", "intricate any quality")
+    check(evaluate(gear("armor", 5, { hasTrait = true, traitInformation = ITEM_TRAIT_INFORMATION_INTRICATE, isStolen = true })) == nil, "stolen intricate off")
 
-    local companion = with({ itemType = ITEMTYPE_ARMOR, gearType = "armor", isCompanion = true, quality = 2, sellValue = 0 })
+    -- glyphs and other stolen items
+    notStolen.glyphs = 1
+    check(evaluate(with({ itemType = ITEMTYPE_GLYPH_WEAPON, quality = 1 })) == "junk", "glyph up to quality")
+    check(evaluate(with({ itemType = ITEMTYPE_GLYPH_WEAPON, quality = 2 })) == nil, "better glyph kept")
+    check(evaluate(with({ itemType = ITEMTYPE_POTION, isStolen = true })) == nil, "stolen potions kept by default")
+    stolen.categories.potions = true
+    check(evaluate(with({ itemType = ITEMTYPE_POTION, isStolen = true })) == "junk", "stolen potions category")
+    check(evaluate(with({ itemType = ITEMTYPE_POTION })) == nil, "categories only for stolen items")
+    for itemType, category in pairs(UA.Junk.STOLEN_CATEGORY_BY_ITEM_TYPE) do
+        check(stolen.categories[category] ~= nil, "category has a setting: " .. category)
+    end
+
+    -- companions
+    local companion = gear("armor", 2, { isCompanion = true, sellValue = 0 })
     check(evaluate(companion) == nil, "companion kept by default")
     settings.companion.action = "destroy"
     check(evaluate(companion) == "destroy", "companion destroy up to green")
-    check(evaluate(with({ isCompanion = true, quality = 3 })) == nil, "blue companion kept")
-    check(evaluate(with({ isCompanion = true, quality = 1, isFromExcludedSource = true })) == nil, "companion item from the bank never destroyed")
+    check(evaluate(gear("armor", 3, { isCompanion = true })) == nil, "blue companion kept")
+    check(evaluate(gear("armor", 1, { isCompanion = true, isFromExcludedSource = true })) == nil, "companion item from the bank never destroyed")
 
-    settings.destroy.worthlessJunk = true
+    -- destroy instead of marking, by value and quality
+    notStolen.trash = true
+    settings.destroy.junk.enabled = true
     check(evaluate(with({ sellValue = 0 })) == "destroy", "worthless junk destroyed")
-    check(evaluate(with({ sellValue = 1 })) == "junk", "valuable junk marked")
+    check(evaluate(with({ sellValue = 1 })) == "junk", "junk with value marked")
+    settings.destroy.junk.maxValue = 20
+    check(evaluate(with({ sellValue = 20 })) == "destroy", "junk up to the value destroyed")
+    check(evaluate(with({ sellValue = 0, quality = 2 })) == "junk", "better quality marked, not destroyed")
+    check(evaluate(with({ sellValue = 0, isStolen = true })) == "junk", "stolen junk has its own destroy setting")
+    settings.destroy.stolen.enabled = true
+    check(evaluate(with({ sellValue = 0, isStolen = true })) == "destroy", "stolen junk destroyed")
     settings.rules.enabled = false
     check(evaluate(base) == nil, "rules off")
+
+    -- settings of 2.0.0 are moved over
+    local old = UA.Utils.DeepCopy(UA.Settings.defaults.Junk)
+    old.rules.trash, old.rules.treasures, old.rules.ornate, old.rules.stolenTrash = false, true, true, false
+    old.rules.weaponsQuality, old.rules.armorQuality, old.rules.jewelryQuality = 2, -1, 1
+    old.destroy.worthlessJunk = true
+    UA.Junk.MigrateSettings(old)
+    check(old.rules.notStolen.trash == false and old.rules.notStolen.treasures == true and old.rules.notStolen.ornate == true, "2.0.0 rules moved")
+    check(old.rules.notStolen.weapons.noTrait == 2 and old.rules.notStolen.weapons.withTrait == 2 and old.rules.notStolen.jewelry.noTrait == 1, "2.0.0 qualities moved")
+    check(old.rules.stolen.trash == false and old.destroy.junk.enabled == true, "2.0.0 stolen and destroy moved")
+    check(old.rules.trash == nil and old.rules.weaponsQuality == nil and old.destroy.worthlessJunk == nil, "old keys removed")
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -246,7 +297,7 @@ end
 
 do
     reset()
-    check(T.HandlerCount(EVENT_INVENTORY_SINGLE_SLOT_UPDATE) == 2, "only junk and loot listen by default")
+    check(T.HandlerCount(EVENT_INVENTORY_SINGLE_SLOT_UPDATE) == 3, "only junk, loot and banking listen by default")
     UA.settings.Repair.repairKits.enabled = true
     UA.settings.Repair.soulGems.enabled = true
     UA.Repair.UpdateEventRegistrations()
@@ -300,7 +351,7 @@ do
     UA.settings.Repair.repairKits.enabled = false
     UA.settings.Repair.soulGems.enabled = false
     UA.Repair.UpdateEventRegistrations()
-    check(T.HandlerCount(EVENT_INVENTORY_SINGLE_SLOT_UPDATE) == 2, "unregistered when switched off")
+    check(T.HandlerCount(EVENT_INVENTORY_SINGLE_SLOT_UPDATE) == 3, "unregistered when switched off")
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -381,17 +432,212 @@ do
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- Right-click menu and banking rule dialog
+
+do
+    reset()
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    UA.ItemRuleDialog.OnInitialized(T.NewControl("UltraAssistantItemRuleDialog")) -- done by the XML in the game
+    check(T.contextMenuCategory == LibCustomMenu.CATEGORY_LATE, "context menu registered through LibCustomMenu")
+
+    T.Put(BAG_BACKPACK, 3, { itemId = 700, link = "ore", itemType = ITEMTYPE_RAW_MATERIAL, stack = 20, maxStack = 200 })
+    T.contextMenu = nil
+    T.contextMenuCallback({ bagId = BAG_BACKPACK, slotIndex = 3 })
+    check(T.contextMenu and T.contextMenu.text == "Ultra Assistant", "Ultra Assistant entry in the right-click menu")
+    check(T.contextMenu.entries[1].label == "Banking rule..." and #T.contextMenu.entries == 3, "entries for an item without a rule")
+    T.contextMenu.entries[1].callback()
+    local dialog = T.openDialog.dialog
+    check(T.openDialog.name == "ULTRAASSISTANT_ITEM_RULE", "rule dialog opened")
+    check(dialog:GetNamedChild("AmountEdit").text == "200", "new rule: one full stack")
+    check(dialog:GetNamedChild("Destroy").checked == true, "new rule for a stackable item: destroy ticked")
+    check(dialog:GetNamedChild("Item").text:find("ore", 1, true) ~= nil, "item shown in the dialog")
+    local combo = dialog:GetNamedChild("Location").comboBox
+    check(#combo.items == 3 and combo.items[3].name == "Guild bank: Traders", "locations: bank, house, each guild")
+
+    dialog:GetNamedChild("AmountEdit"):SetText("50")
+    T.openDialog.info.buttons[1].callback(dialog)
+    local rule = UA.Banking.GetRule(700)
+    check(rule and rule.amount == 50 and rule.location == "bank" and rule.destroyExcess == true, "rule saved")
+    T.contextMenuCallback({ bagId = BAG_BACKPACK, slotIndex = 3 })
+    check(T.contextMenu.entries[1].label == "Edit banking rule..." and T.contextMenu.entries[2].label == "Remove banking rule", "entries for an item with a rule")
+
+    -- edit: the dialog shows the saved rule; choose the house storage
+    T.contextMenu.entries[1].callback()
+    check(dialog:GetNamedChild("AmountEdit").text == "50", "saved amount shown")
+    combo.items[2].callback()
+    T.openDialog.info.buttons[1].callback(dialog)
+    check(UA.Banking.GetRule(700).location == "house", "location changed")
+    T.contextMenuCallback({ bagId = BAG_BACKPACK, slotIndex = 3 })
+    T.contextMenu.entries[2].callback()
+    check(UA.Banking.GetRule(700) == nil, "rule removed from the menu")
+
+    -- permanent junk from the menu
+    T.contextMenuCallback({ bagId = BAG_BACKPACK, slotIndex = 3 })
+    T.contextMenu.entries[#T.contextMenu.entries].callback()
+    check(UA.settings.Junk.permanent.items[700] ~= nil, "permanent junk from the menu")
+    T.contextMenu = nil
+    T.contextMenuCallback({ bagId = BAG_WORN, slotIndex = 3 })
+    check(T.contextMenu == nil, "no entry for equipped items")
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Banking: deposits
+
+do
+    reset()
+    local rules = UA.settings.Banking.items.rules
+    ZO_ClearTable(rules)
+    rules[700] = { link = "ore", location = "bank", amount = 100, destroyExcess = false }
+    T.Put(BAG_BACKPACK, 1, { itemId = 700, link = "ore", stack = 70, maxStack = 200 })
+    T.Put(BAG_BACKPACK, 2, { itemId = 700, link = "ore", stack = 50, maxStack = 200 })
+    T.Put(BAG_BANK, 0, { itemId = 999, link = "other" })
+    T.Put(BAG_BANK, 5, { itemId = 700, link = "ore", stack = 10, maxStack = 200 })
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.RunUpdates()
+    local bank = UA.Utils.CountItemId(BAG_BANK, 700)
+    check(bank == 100, "bank filled up to the amount: " .. bank)
+    check(T.bags[BAG_BANK][5].stack == 100, "existing bank stack filled first")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 700) == 30, "the rest stays in the backpack")
+    check(T.ChatContains("Deposited 90x ore into Bank."), "deposit message")
+    T.Fire(EVENT_CLOSE_BANK)
+
+    -- house storage: only into the chest that is open
+    reset()
+    rules = UA.settings.Banking.items.rules
+    ZO_ClearTable(rules)
+    rules[701] = { link = "wood", location = "house", amount = 30, destroyExcess = false }
+    T.Put(BAG_BACKPACK, 1, { itemId = 701, link = "wood", stack = 40 })
+    T.Put(BAG_HOUSE_BANK_ONE, 0, { itemId = 701, link = "wood", stack = 10 })
+    T.Fire(EVENT_OPEN_BANK, BAG_HOUSE_BANK_ONE + 2)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_HOUSE_BANK_ONE + 2, 701) == 20, "20 into the open chest (10 already in another chest)")
+    check(UA.Utils.CountItemId(BAG_HOUSE_BANK_ONE, 701) == 10, "other chest untouched")
+    check(#T.CallsOf("DepositCurrencyIntoBank") == 0, "no currencies at house storage")
+    T.Fire(EVENT_CLOSE_BANK)
+    check(UA.data.storedCounts.house[701] == 30, "house amount remembered for later")
+
+    -- guild bank: whole stacks only, so the wanted part is split off first
+    reset()
+    rules = UA.settings.Banking.items.rules
+    ZO_ClearTable(rules)
+    UA.settings.Banking.items.guild = true
+    UA.Banking.UpdateEventRegistrations()
+    rules[702] = { link = "rune", location = "guild", guildId = 501, amount = 15, destroyExcess = false }
+    T.Put(BAG_BACKPACK, 1, { itemId = 702, link = "rune", stack = 40 })
+    T.Fire(EVENT_GUILD_BANK_ITEMS_READY)
+    T.RunUpdates()
+    local transfers = T.CallsOf("TransferToGuildBank")
+    check(#transfers == 1 and UA.Utils.CountItemId(BAG_GUILDBANK, 702) == 15, "15 split off and sent to the guild bank")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 702) == 25, "rest kept")
+    T.Fire(EVENT_CLOSE_GUILD_BANK)
+    check(UA.data.storedCounts.guild[501][702] == 15, "guild amount remembered")
+    T.guildPermission = false
+    T.Put(BAG_BACKPACK, 2, { itemId = 702, link = "rune", stack = 40 })
+    rules[702].amount = 100
+    T.calls = {}
+    T.Fire(EVENT_GUILD_BANK_ITEMS_READY)
+    T.RunUpdates()
+    check(#T.CallsOf("TransferToGuildBank") == 0, "no deposit without guild bank permission")
+    T.Fire(EVENT_CLOSE_GUILD_BANK)
+    T.guildPermission = true
+    UA.settings.Banking.items.guild = false
+    UA.Banking.UpdateEventRegistrations()
+
+    -- FCO ItemSaver deposit protection and junk are respected
+    reset()
+    rules = UA.settings.Banking.items.rules
+    ZO_ClearTable(rules)
+    rules[703] = { link = "gem", location = "bank", amount = 10, destroyExcess = false }
+    FCOIS = { IsPlayerBankDepositLocked = function(_, slotIndex) return slotIndex == 1 end }
+    T.Put(BAG_BACKPACK, 1, { itemId = 703, link = "gem", stack = 5 })
+    T.Put(BAG_BACKPACK, 2, { itemId = 703, link = "gem", stack = 5, junk = true })
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.RunUpdates()
+    check(#T.CallsOf("RequestMoveItem") == 0, "protected and junk stacks stay")
+    T.Fire(EVENT_CLOSE_BANK)
+    FCOIS = nil
+
+    -- currencies
+    reset()
+    local currencies = UA.settings.Banking.currencies
+    currencies.enabled, currencies.gold.enabled, currencies.gold.keepMin, currencies.gold.keepMax = true, true, 500, 2000
+    currencies.telVar.enabled, currencies.telVar.keepMin = true, 100
+    T.gold = 5000
+    T.currencies[CURRENCY_LOCATION_BANK][CURT_TELVAR_STONES] = 30
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    local deposit, withdraw = T.CallsOf("DepositCurrencyIntoBank"), T.CallsOf("WithdrawCurrencyFromBank")
+    check(#deposit == 1 and deposit[1][1] == CURT_MONEY and deposit[1][2] == 3000, "gold above the maximum deposited")
+    check(#withdraw == 1 and withdraw[1][1] == CURT_TELVAR_STONES and withdraw[1][2] == 30, "tel var withdrawn up to what the bank has")
+    T.Fire(EVENT_CLOSE_BANK)
+    currencies.enabled = false
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Banking: destroy looted items above the amount
+
+do
+    reset()
+    local rules = UA.settings.Banking.items.rules
+    ZO_ClearTable(rules)
+    rules[800] = { link = "leather", location = "bank", amount = 100, destroyExcess = true }
+    rules[801] = { link = "silk", location = "bank", amount = 100, destroyExcess = false }
+    T.Put(BAG_BANK, 0, { itemId = 800, link = "leather", stack = 90 })
+
+    local function loot(slotIndex, itemId, link, stack, change)
+        local existing = T.bags[BAG_BACKPACK][slotIndex]
+        if existing then existing.stack = existing.stack + change else T.Put(BAG_BACKPACK, slotIndex, { itemId = itemId, link = link, stack = stack }) end
+        T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, slotIndex, existing == nil, 0, INVENTORY_UPDATE_REASON_DEFAULT, change)
+    end
+
+    loot(1, 800, "leather", 5, 5)
+    check(T.bags[BAG_BACKPACK][1] and T.bags[BAG_BACKPACK][1].stack == 5, "under the amount: kept (95 of 100)")
+    loot(1, 800, "leather", nil, 8) -- now 103: 3 above, split off and destroyed
+    check(T.bags[BAG_BACKPACK][1].stack == 10, "only the 3 above the amount destroyed: " .. T.bags[BAG_BACKPACK][1].stack)
+    check(#T.CallsOf("DestroyItem") == 1 and T.ChatContains("Destroyed 3x leather"), "split stack destroyed")
+    loot(2, 800, "leather", 4, 4)
+    check(T.bags[BAG_BACKPACK][2] == nil, "new stack fully above the amount destroyed")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 800) + UA.Utils.CountItemId(BAG_BANK, 800) == 100, "exactly the amount left")
+
+    loot(3, 801, "silk", 500, 500)
+    check(T.bags[BAG_BACKPACK][3] ~= nil, "rule without the destroy box: nothing destroyed")
+
+    T.interaction = INTERACTION_BANK
+    loot(4, 800, "leather", 20, 20)
+    check(T.bags[BAG_BACKPACK][4] ~= nil, "never destroys what you take out of a bank")
+    T.interaction = INTERACTION_NONE
+    T.bags[BAG_BACKPACK][4] = nil
+
+    T.Put(BAG_BACKPACK, 5, { itemId = 800, link = "leather", stack = 1, locked = true })
+    T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, 5, true, 0, INVENTORY_UPDATE_REASON_DEFAULT, 1)
+    check(T.bags[BAG_BACKPACK][5] ~= nil, "locked items never destroyed")
+    T.bags[BAG_BACKPACK][5] = nil
+
+    -- house and guild amounts count with their last known value
+    rules[802] = { link = "cloth", location = "house", amount = 50, destroyExcess = true }
+    UA.data.storedCounts.house[802] = 50
+    loot(6, 802, "cloth", 2, 2)
+    check(T.bags[BAG_BACKPACK][6] == nil, "house storage amount counted")
+
+    UA.settings.Banking.destroyExcess.enabled = false
+    UA.Banking.UpdateEventRegistrations()
+    loot(7, 800, "leather", 9, 9)
+    check(T.bags[BAG_BACKPACK][7] ~= nil, "switched off: nothing destroyed")
+    UA.settings.Banking.destroyExcess.enabled = true
+    UA.Banking.UpdateEventRegistrations()
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
 -- Import / Export and settings
 
 do
     reset()
-    UA.settings.Junk.rules.weaponsQuality = 3
+    UA.settings.Junk.rules.notStolen.weapons.noTrait = 3
     UA.settings.Junk.permanent.items[123] = "|H1:item:123|hName with | and : signs|h"
     UA.settings.Loot.priceFilter.recipes = 750
     local text = UA.Serializer.Encode(UA.Settings.GetExportableSettings())
     check(text:match("^UA2:[%w%+/=]+:%d+$") ~= nil, "export text format")
     local data = UA.Serializer.Decode(text)
-    check(data and data.Junk.rules.weaponsQuality == 3 and data.Loot.priceFilter.recipes == 750, "round trip")
+    check(data and data.Junk.rules.notStolen.weapons.noTrait == 3 and data.Loot.priceFilter.recipes == 750, "round trip")
     check(data.Junk.permanent.items[123] == "|H1:item:123|hName with | and : signs|h", "item links survive")
 
     local tampered = text:gsub(":(%d+)$", function(sum) return ":" .. (tonumber(sum) + 1) end)
@@ -403,9 +649,9 @@ do
 
     reset()
     UA.Settings.Replace(data)
-    check(UA.settings.Junk.rules.weaponsQuality == 3 and UA.settings.Junk.rules.trash == true, "import keeps defaults for missing keys")
-    UA.Settings.Replace({ Junk = { rules = { trash = false } }, Unknown = { x = 1 } })
-    check(UA.settings.Junk.rules.trash == false and UA.settings.Junk.rules.keepSets == true and UA.settings.Unknown == nil, "partial import")
+    check(UA.settings.Junk.rules.notStolen.weapons.noTrait == 3 and UA.settings.Junk.rules.notStolen.trash == true, "import keeps defaults for missing keys")
+    UA.Settings.Replace({ Junk = { rules = { notStolen = { trash = false } } }, Unknown = { x = 1 } })
+    check(UA.settings.Junk.rules.notStolen.trash == false and UA.settings.Junk.rules.keepSets == true and UA.settings.Unknown == nil, "partial import")
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -417,9 +663,25 @@ do
     check(T.openedPanel == T.panel, "/ua opens the settings")
     SLASH_COMMANDS["/ua"]("junk")
     check(T.ChatContains("permanent junk list is empty"), "/ua junk")
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    SLASH_COMMANDS["/ua"]("bank")
+    check(T.ChatContains("no banking rules yet"), "/ua bank")
     SLASH_COMMANDS["/ua"]("something")
     check(T.ChatContains("/ua help"), "help for unknown command")
-    check(type(UltraAssistant.Junk.TogglePermanentJunkUnderMouse) == "function" and type(UltraAssistant.Menu.Open) == "function", "binding functions exist")
+    check(type(UltraAssistant.Junk.TogglePermanentJunkUnderMouse) == "function" and type(UltraAssistant.Menu.Open) == "function"
+            and type(UltraAssistant.Junk.ToggleJunkUnderMouse) == "function" and type(UltraAssistant.Junk.DestroyUnderMouse) == "function", "binding functions exist")
+    T.Put(BAG_BACKPACK, 9, { itemType = ITEMTYPE_POTION, quality = 3 })
+    T.mouseControl = { dataEntry = { data = { bagId = BAG_BACKPACK, slotIndex = 9 } } }
+    UltraAssistant.Junk.ToggleJunkUnderMouse()
+    check(T.bags[BAG_BACKPACK][9].junk == true, "junk key marks")
+    UltraAssistant.Junk.ToggleJunkUnderMouse()
+    check(T.bags[BAG_BACKPACK][9].junk == false, "junk key unmarks")
+    UltraAssistant.Junk.DestroyUnderMouse()
+    check(T.bags[BAG_BACKPACK][9] ~= nil, "destroy key refuses better items")
+    T.bags[BAG_BACKPACK][9].quality = 1
+    T.links[T.bags[BAG_BACKPACK][9].link].quality = 1
+    UltraAssistant.Junk.DestroyUnderMouse()
+    check(T.bags[BAG_BACKPACK][9] == nil, "destroy key destroys")
     UA.settings.General.silentMode = true
     T.chat = {}
     newItem(1, { itemType = ITEMTYPE_TRASH })

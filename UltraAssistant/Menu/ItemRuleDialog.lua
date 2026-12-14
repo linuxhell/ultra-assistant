@@ -1,0 +1,93 @@
+local UA = UltraAssistant
+
+-- Dialog for the banking rule of one item (where to keep it, how many, destroy what is looted above that).
+-- The control is defined in ItemRuleDialog.xml and registered as a game dialog, so it looks and behaves like one.
+local Dialog = {}
+UA.ItemRuleDialog = Dialog
+
+local DIALOG_NAME = "ULTRAASSISTANT_ITEM_RULE"
+local ICON_SIZE = 32
+
+local selectedChoice
+
+local function FillLocations(currentRule)
+    local comboBox = Dialog.locationComboBox
+    comboBox:ClearItems()
+    local entryToSelect
+    for _, choice in ipairs(UA.Banking.GetLocationChoices()) do
+        local entry = comboBox:CreateItemEntry(choice.name, function() selectedChoice = choice end)
+        comboBox:AddItem(entry, ZO_COMBOBOX_SUPPRESS_UPDATE)
+        local isCurrent = currentRule and choice.location == currentRule.location and choice.guildId == currentRule.guildId
+        if entryToSelect == nil or isCurrent then
+            entryToSelect = entry
+            selectedChoice = choice
+        end
+    end
+    comboBox:SelectItem(entryToSelect)
+end
+
+local function Setup(dialog, data)
+    local rule = UA.Banking.GetRule(data.itemId)
+    local _, maxStack = GetSlotStackSize(data.bagId, data.slotIndex)
+    local icon = zo_iconFormat(GetItemLinkIcon(data.itemLink), ICON_SIZE, ICON_SIZE)
+    Dialog.itemLabel:SetText(icon .. " " .. data.itemLink)
+    FillLocations(rule)
+    -- new rules: one full stack, and for stackable items the excess is destroyed (can be changed here)
+    Dialog.amountEdit:SetText(tostring(rule and rule.amount or maxStack))
+    ZO_CheckButton_SetCheckState(Dialog.destroyCheckButton, (rule and rule.destroyExcess) or (rule == nil and maxStack > 1))
+end
+
+local function Save(dialog)
+    local data = dialog.data
+    local amount = tonumber(Dialog.amountEdit:GetText()) or 0
+    UA.Banking.SetRule(data.itemId, {
+        link = data.itemLink,
+        location = selectedChoice.location,
+        guildId = selectedChoice.guildId,
+        amount = amount,
+        destroyExcess = ZO_CheckButton_IsChecked(Dialog.destroyCheckButton),
+    })
+end
+
+function Dialog.OnInitialized(control)
+    Dialog.control = control
+    Dialog.itemLabel = control:GetNamedChild("Item")
+    Dialog.amountEdit = control:GetNamedChild("AmountEdit")
+    Dialog.destroyCheckButton = control:GetNamedChild("Destroy")
+    Dialog.locationComboBox = ZO_ComboBox_ObjectFromContainer(control:GetNamedChild("Location"))
+
+    control:GetNamedChild("LocationLabel"):SetText(GetString(SI_ULTRAASSISTANT_DIALOG_LOCATION))
+    control:GetNamedChild("AmountLabel"):SetText(GetString(SI_ULTRAASSISTANT_DIALOG_AMOUNT))
+    control:GetNamedChild("Hint"):SetText(GetString(SI_ULTRAASSISTANT_DIALOG_HINT))
+    ZO_CheckButton_SetLabelText(Dialog.destroyCheckButton, GetString(SI_ULTRAASSISTANT_DIALOG_DESTROY))
+
+    ZO_Dialogs_RegisterCustomDialog(DIALOG_NAME, {
+        customControl = control,
+        title = { text = SI_ULTRAASSISTANT_DIALOG_TITLE },
+        setup = Setup,
+        buttons = {
+            {
+                control = control:GetNamedChild("Confirm"),
+                keybind = "DIALOG_PRIMARY",
+                text = SI_ULTRAASSISTANT_DIALOG_SAVE,
+                callback = Save,
+            },
+            {
+                control = control:GetNamedChild("Cancel"),
+                keybind = "DIALOG_NEGATIVE",
+                text = SI_DIALOG_CANCEL,
+            },
+        },
+    })
+end
+
+function Dialog.Show(bagId, slotIndex)
+    local itemId = GetItemId(bagId, slotIndex)
+    if itemId == 0 then return end
+    ZO_Dialogs_ShowDialog(DIALOG_NAME, {
+        bagId = bagId,
+        slotIndex = slotIndex,
+        itemId = itemId,
+        itemLink = GetItemLink(bagId, slotIndex, LINK_STYLE_BRACKETS),
+    })
+end

@@ -31,6 +31,7 @@ local SLASH_ACTIONS = {
     [""] = function() UA.Menu.Open() end,
     help = PrintHelp,
     junk = function() UA.Junk.PrintPermanentJunkList() end,
+    bank = function() UA.Banking.PrintRules() end,
     debug = function()
         UA.isDebugEnabled = not UA.isDebugEnabled
         Utils.PrintAlways(UA.isDebugEnabled and SI_ULTRAASSISTANT_SLASH_DEBUG_ON or SI_ULTRAASSISTANT_SLASH_DEBUG_OFF)
@@ -56,6 +57,7 @@ local function Initialize()
     Events.Register("StoreClosed", EVENT_CLOSE_STORE, OnStoreClosed) -- merchants and fences
 
     UA.Menu.Create()
+    UA.ContextMenu.Register()
     SLASH_COMMANDS["/ua"] = OnSlashCommand
     SLASH_COMMANDS["/ultraassistant"] = OnSlashCommand
 end

@@ -5,7 +5,7 @@ local UA = UltraAssistant
 local FCOISIntegration = {}
 UA.FCOIS = FCOISIntegration
 
-local function IsLockedAt(apiFunctionName, bagId, slotIndex)
+function FCOISIntegration.IsLockedAt(apiFunctionName, bagId, slotIndex)
     if type(FCOIS) ~= "table" then return false end
     local apiFunction = FCOIS[apiFunctionName]
     if type(apiFunction) ~= "function" then return false end
@@ -14,11 +14,11 @@ end
 
 function FCOISIntegration.IsSellLocked(bagId, slotIndex)
     if IsItemStolen(bagId, slotIndex) then
-        return IsLockedAt("IsFenceSellLocked", bagId, slotIndex)
+        return FCOISIntegration.IsLockedAt("IsFenceSellLocked", bagId, slotIndex)
     end
-    return IsLockedAt("IsVendorSellLocked", bagId, slotIndex)
+    return FCOISIntegration.IsLockedAt("IsVendorSellLocked", bagId, slotIndex)
 end
 
 function FCOISIntegration.IsDestroyLocked(bagId, slotIndex)
-    return IsLockedAt("IsDestroyLocked", bagId, slotIndex)
+    return FCOISIntegration.IsLockedAt("IsDestroyLocked", bagId, slotIndex)
 end

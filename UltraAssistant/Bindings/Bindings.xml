@@ -4,6 +4,12 @@
             <Action name="ULTRAASSISTANT_TOGGLE_PERMANENT_JUNK">
                 <Down>UltraAssistant.Junk.TogglePermanentJunkUnderMouse()</Down>
             </Action>
+            <Action name="ULTRAASSISTANT_TOGGLE_JUNK">
+                <Down>UltraAssistant.Junk.ToggleJunkUnderMouse()</Down>
+            </Action>
+            <Action name="ULTRAASSISTANT_DESTROY_ITEM">
+                <Down>UltraAssistant.Junk.DestroyUnderMouse()</Down>
+            </Action>
             <Action name="ULTRAASSISTANT_OPEN_SETTINGS">
                 <Down>UltraAssistant.Menu.Open()</Down>
             </Action>

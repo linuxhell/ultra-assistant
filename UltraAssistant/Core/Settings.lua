@@ -31,6 +31,9 @@ function Settings.Load()
 
     UA.accountSettings = account
     UA.characterSettings = character
+    -- things the add-on remembers (not settings, so not part of import / export)
+    UA.data = ZO_SavedVars:NewAccountWide(UA.savedVariablesName, UA.savedVariablesVersion, "Data",
+            { storedCounts = { house = {}, guild = {} } }, worldName)
 
     if character.useCharacterSettings then
         -- first time: start with a copy of the account settings

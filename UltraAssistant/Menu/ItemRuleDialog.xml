@@ -1,0 +1,44 @@
+<GuiXml>
+    <Controls>
+        <!-- Banking rule for one item, opened from the item's right-click menu. Built from the game's own dialog templates. -->
+        <TopLevelControl name="UltraAssistantItemRuleDialog" inherits="ZO_CustomDialogBase" hidden="true">
+            <OnInitialized>
+                UltraAssistant.ItemRuleDialog.OnInitialized(self)
+            </OnInitialized>
+            <Controls>
+                <Label name="$(parent)Item" inherits="ZO_DialogContentAnchors" font="ZoFontGameBold" color="INTERFACE_COLOR_TYPE_TEXT_COLORS:INTERFACE_TEXT_COLOR_NORMAL"/>
+
+                <Label name="$(parent)LocationLabel" font="ZoFontGame" color="INTERFACE_COLOR_TYPE_TEXT_COLORS:INTERFACE_TEXT_COLOR_NORMAL">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Item" relativePoint="BOTTOMLEFT" offsetY="20"/>
+                </Label>
+                <Control name="$(parent)Location" inherits="ZO_ComboBox">
+                    <Dimensions x="320" y="32"/>
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)LocationLabel" relativePoint="BOTTOMLEFT" offsetY="6"/>
+                </Control>
+
+                <Label name="$(parent)AmountLabel" font="ZoFontGame" color="INTERFACE_COLOR_TYPE_TEXT_COLORS:INTERFACE_TEXT_COLOR_NORMAL">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Location" relativePoint="BOTTOMLEFT" offsetY="16"/>
+                </Label>
+                <Backdrop name="$(parent)Amount" inherits="ZO_SingleLineEditBackdrop_Keyboard">
+                    <Dimensions x="140"/>
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)AmountLabel" relativePoint="BOTTOMLEFT" offsetY="6"/>
+                    <Controls>
+                        <EditBox name="$(parent)Edit" inherits="ZO_DefaultEditForBackdrop" textType="NUMERIC_UNSIGNED_INT" maxInputCharacters="6"/>
+                    </Controls>
+                </Backdrop>
+
+                <Button name="$(parent)Destroy" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Amount" relativePoint="BOTTOMLEFT" offsetY="18"/>
+                </Button>
+
+                <Label name="$(parent)Hint" font="ZoFontGameSmall" color="INTERFACE_COLOR_TYPE_TEXT_COLORS:INTERFACE_TEXT_COLOR_DISABLED">
+                    <Dimensions x="420"/>
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Destroy" relativePoint="BOTTOMLEFT" offsetY="14"/>
+                </Label>
+
+                <Control name="$(parent)Cancel" inherits="ZO_CustomDialogButton"/>
+                <Control name="$(parent)Confirm" inherits="ZO_CustomDialogButton"/>
+            </Controls>
+        </TopLevelControl>
+    </Controls>
+</GuiXml>

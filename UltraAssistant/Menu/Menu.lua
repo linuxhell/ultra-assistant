@@ -2,7 +2,7 @@ local UA = UltraAssistant
 local Utils = UA.Utils
 
 -- Settings panel (LibAddonMenu-2.0). Layout:
---   General | Repair | Junk | Loot | Import / Export
+--   General | Repair | Junk | Stolen items | Banking | Loot | Import / Export
 -- Each module fills its own submenu through Module:BuildMenu(controls), using the helpers below.
 local Menu = {}
 UA.Menu = Menu
@@ -37,20 +37,25 @@ function Menu.GetQualityChoices()
     return names, values
 end
 
--- Creates control builders bound to the settings of one module.
--- A setting is addressed by group and key: UA.settings[moduleName][group][key] (group may be nil).
--- options: onChange (function), disabledBy (group whose "enabled" must be on, or a function)
-function Menu.Binder(moduleName)
+-- Creates control builders bound to a settings table and its defaults (both given as functions, because the
+-- active settings table is only known after loading).
+-- A setting is addressed by group and key: table[group][key]. group may be nil (table[key]), a key, or a list
+-- of keys for deeper tables ({ "destroy", "junk" } -> table.destroy.junk[key]).
+-- options: onChange (function), disabledBy (group whose "enabled" must be on, or a function),
+--          warningId, requiresReload
+function Menu.TableBinder(getTable, getDefaults)
     local binder = {}
 
-    local function GetTable(group)
-        local settings = UA.settings[moduleName]
-        return group and settings[group] or settings
+    local function Resolve(root, group)
+        if group == nil then return root end
+        if type(group) ~= "table" then return root[group] end
+        local result = root
+        for _, key in ipairs(group) do result = result[key] end
+        return result
     end
-    local function GetDefault(group, key)
-        local defaults = UA.Settings.defaults[moduleName]
-        return (group and defaults[group] or defaults)[key]
-    end
+    local function GetTable(group) return Resolve(getTable(), group) end
+    local function GetDefault(group, key) return Resolve(getDefaults(), group)[key] end
+
     local function Base(controlType, group, key, nameId, tooltipId, options)
         options = options or {}
         local disabled = options.disabledBy
@@ -97,6 +102,12 @@ function Menu.Binder(moduleName)
     end
 
     return binder
+end
+
+-- Control builders bound to the settings of one module: UA.settings[moduleName]
+function Menu.Binder(moduleName)
+    return Menu.TableBinder(function() return UA.settings[moduleName] end,
+            function() return UA.Settings.defaults[moduleName] end)
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------

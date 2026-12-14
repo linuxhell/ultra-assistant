@@ -1,10 +1,10 @@
 ## Title: Ultra Assistant
-## Description: Repairs, junk handling and loot filtering (with Tamriel Trade Centre prices), done automatically.
+## Description: Repairs, junk, banking rules and loot filtering (with Tamriel Trade Centre prices), done automatically.
 ## Author: linuxhell
-## Version: 2.0.0
-## AddOnVersion: 200
+## Version: 2.1.0
+## AddOnVersion: 210
 ## APIVersion: 101051 101052
-## DependsOn: LibAddonMenu-2.0>=43
+## DependsOn: LibAddonMenu-2.0>=43 LibCustomMenu>=730
 ## OptionalDependsOn: TamrielTradeCentre FCOItemSaver
 ## SavedVariables: UltraAssistantSavedVariables
 
@@ -23,9 +23,13 @@ Integrations/FCOItemSaver.lua
 
 Modules/Repair.lua
 Modules/Junk.lua
+Modules/Banking.lua
 Modules/Loot.lua
 
 Menu/Menu.lua
+Menu/ItemRuleDialog.lua
+Menu/ItemRuleDialog.xml
+Menu/ContextMenu.lua
 
 UltraAssistant.lua
 
