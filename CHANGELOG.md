@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.2.1
+- Fixed: Lua error when loading (Consume.lua:157). The potion quickslots are now read from the quickslot wheel's own slots.
+
 ## 2.2.0
 Everything Personal Assistant does is now in Ultra Assistant (see [PARITY.md](PARITY.md)), plus more.
 

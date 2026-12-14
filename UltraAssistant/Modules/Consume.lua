@@ -154,8 +154,6 @@ end
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Potions and poisons, refilled after combat
 
-local QUICKSLOT_FIRST = ACTION_BAR_FIRST_UTILITY_BAR_SLOT + 1
-local QUICKSLOT_LAST = ACTION_BAR_FIRST_UTILITY_BAR_SLOT + ACTION_BAR_UTILITY_BAR_SIZE
 
 local quickslotsAtCombatStart, poisonsAtCombatStart = {}, {}
 
@@ -169,7 +167,8 @@ end
 
 local function RememberSlots()
     ZO_ClearTable(quickslotsAtCombatStart)
-    for actionSlot = QUICKSLOT_FIRST, QUICKSLOT_LAST do
+    -- the quickslot wheel has its own hotbar: slots 1 to ACTION_BAR_UTILITY_BAR_SIZE
+    for actionSlot = 1, ACTION_BAR_UTILITY_BAR_SIZE do
         if GetSlotType(actionSlot, HOTBAR_CATEGORY_QUICKSLOT_WHEEL) == ACTION_TYPE_ITEM then
             local itemLink = GetSlotItemLink(actionSlot, HOTBAR_CATEGORY_QUICKSLOT_WHEEL)
             if GetItemLinkItemType(itemLink) == ITEMTYPE_POTION then

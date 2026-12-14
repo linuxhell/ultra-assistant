@@ -932,7 +932,7 @@ do
     UA.Consume.UpdateEventRegistrations()
     T.quickslots = {}
     T.Put(BAG_BACKPACK, 1, { itemId = 6001, link = "healthPotion", itemType = ITEMTYPE_POTION, stack = 1 })
-    T.quickslots[10] = T.bags[BAG_BACKPACK][1]
+    T.quickslots[2] = T.bags[BAG_BACKPACK][1]
     T.Put(BAG_WORN, EQUIP_SLOT_POISON, { itemId = 7001, link = "poison", itemType = ITEMTYPE_POISON, stack = 1 })
     T.Fire(EVENT_PLAYER_COMBAT_STATE, true)
     T.bags[BAG_BACKPACK][1] = nil -- drank the last one
@@ -944,7 +944,7 @@ do
     T.Fire(EVENT_PLAYER_COMBAT_STATE, false)
     T.RunUpdates(3)
     local slotted = T.CallsOf("SelectSlotItem")
-    check(#slotted == 1 and slotted[1][2] == 3 and slotted[1][3] == 10, "another potion (smallest stack) slotted into the empty quickslot")
+    check(#slotted == 1 and slotted[1][2] == 3 and slotted[1][3] == 2, "another potion (smallest stack) slotted into the empty quickslot")
     local equipped = T.CallsOf("RequestEquipItem")
     check(#equipped == 1 and equipped[1][2] == 4 and equipped[1][3] == EQUIP_SLOT_POISON, "same poison put back on")
     check(T.ChatContains("Quickslot refilled with magickaPotion") and T.ChatContains("Poison reapplied: poison"), "chat messages")
@@ -952,7 +952,7 @@ do
     UA.settings.Consume.potions.sameItemOnly = true
     T.calls = {}
     T.Put(BAG_BACKPACK, 1, { itemId = 6001, link = "healthPotion", itemType = ITEMTYPE_POTION, stack = 1 })
-    T.quickslots[10] = T.bags[BAG_BACKPACK][1]
+    T.quickslots[2] = T.bags[BAG_BACKPACK][1]
     T.Fire(EVENT_PLAYER_COMBAT_STATE, true)
     T.bags[BAG_BACKPACK][1] = nil
     T.Fire(EVENT_PLAYER_COMBAT_STATE, false)
