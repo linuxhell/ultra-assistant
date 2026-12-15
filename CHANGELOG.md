@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.4
+- Fixed (again): trait stones and materials from deconstructing above a banking rule's amount were not destroyed.
+  The game does not reliably allow moving or destroying items while a crafting station is in use, so what you get
+  there is now collected and the part above the amount is destroyed right after you leave the station.
+
 ## 2.6.3
 - Fixed: banking rules with *Destroy backpack items above this amount* did nothing for items you got at a crafting
   station (trait stones, materials, style materials, runes from deconstructing or refining, also by Ultra Assistant's
