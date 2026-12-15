@@ -244,6 +244,8 @@ do
     -- item kinds from item facts
     local K = UA.ItemKinds.GetKind
     check(K({ itemId = 33235, itemType = ITEMTYPE_TOOL }) == nil, "Wabbajack never touched")
+    check(K({ itemId = 223701, itemType = ITEMTYPE_TROPHY }) == nil, "Nowhere key never touched")
+    check(K({ itemId = 224302, itemType = ITEMTYPE_TROPHY }) == "nowhereKeys", "Wondrous Nowhere Key")
     check(K({ itemId = 71779, itemType = ITEMTYPE_TROPHY }) == "edicts", "edicts")
     check(K({ itemId = 30357, itemType = ITEMTYPE_TOOL }) == "lockpicks", "lockpicks")
     check(K({ itemId = 5, itemType = ITEMTYPE_TROPHY, specializedItemType = SPECIALIZED_ITEMTYPE_TROPHY_TREASURE_MAP }) == "treasureMaps", "treasure maps")
@@ -1422,6 +1424,45 @@ do
     UA.Banking.SetRule(1402, { link = "apple", location = "bank", amount = 100, destroyExcess = true })
     T.RunUpdates()
     check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 30, "setting off: kept")
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Wondrous Nowhere Keys: laundered by default, never junk, sold or destroyed
+
+do
+    reset()
+    local junk, stolen = UA.settings.Junk, UA.settings.Stolen
+    local key = { itemId = 224302, kind = "nowhereKeys", itemType = ITEMTYPE_TROPHY, quality = 4, sellValue = 0, isStolen = true }
+    check(stolen.actions.nowhereKeys == "launder", "launder by default")
+    check(UA.Stolen.GetAction(key, stolen, junk.rules) == "launder" and UA.Junk.Evaluate(key, junk, stolen) == nil, "laundered, not junk")
+    stolen.actions.nowhereKeys = "sell"
+    check(UA.Stolen.GetAction(key, stolen, junk.rules) == "keep", "sell is never used for them")
+    stolen.actions.nowhereKeys = "destroy"
+    stolen.destroy.enabled = true
+    check(UA.Junk.Evaluate(key, junk, stolen) == nil, "never destroyed")
+    junk.permanent.items[224302] = "key"
+    local notStolen = { itemId = 224302, kind = "nowhereKeys", itemType = ITEMTYPE_TROPHY, quality = 4, sellValue = 0, isPermanentJunk = true }
+    check(UA.Junk.Evaluate(notStolen, junk, stolen) == nil, "not even as permanent junk")
+    junk.permanent.items[224302] = nil
+    stolen.actions.nowhereKeys = "launder"
+    stolen.destroy.enabled = false
+
+    -- at the fence
+    T.fenceLaunders = { total = 50, used = 0 }
+    T.Put(BAG_BACKPACK, 1, { itemId = 224302, link = "wondrousKey", itemType = ITEMTYPE_TROPHY, stolen = true, stack = 2, launderPrice = 50 })
+    T.Fire(EVENT_OPEN_FENCE, true, true)
+    T.RunUpdates()
+    local laundered = T.CallsOf("LaunderItem")
+    check(#laundered == 1 and laundered[1][2] == 1 and laundered[1][3] == 2, "both keys laundered at the fence")
+
+    -- menu: only keep / launder
+    local dropdown
+    for _, control in ipairs(T.menuControls) do
+        if control.name == "Stolen items & fence" then
+            for _, sub in ipairs(control.controls) do if sub.name == "Wondrous Nowhere Keys" then dropdown = sub end end
+        end
+    end
+    check(dropdown and #dropdown.choicesValues == 2 and dropdown.choicesValues[2] == "launder", "menu offers keep / launder only")
 end
 
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

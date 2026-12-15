@@ -11,6 +11,7 @@ local function ActionDefaults()
     local actions = {}
     for _, entry in ipairs(ItemKinds.ORDER) do actions[entry[1]] = "keep" end
     actions.trash = "sell"
+    actions.nowhereKeys = "launder"
     return actions
 end
 
@@ -47,6 +48,9 @@ end
 function Stolen.GetAction(item, settings, rules)
     if not settings.enabled or item.kind == nil then return Stolen.ACTION_KEEP end
     local action = settings.actions[item.kind] or Stolen.ACTION_KEEP
+    if ItemKinds.LAUNDER_ONLY[item.kind] then
+        return action == Stolen.ACTION_LAUNDER and Stolen.ACTION_LAUNDER or Stolen.ACTION_KEEP
+    end
     if ItemKinds.GEAR[item.kind] then
         local isKept = UA.Junk.IsGearKept(item, rules)
         if not isKept and UA.Junk.MatchesGearRules(item, settings, rules) then return Stolen.ACTION_SELL end
@@ -211,8 +215,14 @@ function Stolen:BuildMenu(controls)
         Menu.Header(SI_ULTRAASSISTANT_STOLEN_HEADER_ACTIONS),
         Menu.Description(SI_ULTRAASSISTANT_STOLEN_ACTIONS_DESCRIPTION),
     }
+    local launderOnlyNames, launderOnlyValues = { actionNames[1], actionNames[2] }, { actionValues[1], actionValues[2] }
     for _, entry in ipairs(ItemKinds.ORDER) do
-        list[#list + 1] = bind.Dropdown("actions", entry[1], entry[2], nil, actionNames, actionValues, isOff)
+        if ItemKinds.LAUNDER_ONLY[entry[1]] then
+            list[#list + 1] = bind.Dropdown("actions", entry[1], entry[2], SI_ULTRAASSISTANT_STOLEN_LAUNDER_ONLY_TOOLTIP,
+                    launderOnlyNames, launderOnlyValues, isOff)
+        else
+            list[#list + 1] = bind.Dropdown("actions", entry[1], entry[2], nil, actionNames, actionValues, isOff)
+        end
     end
     list[#list + 1] = bind.QualityDropdown(nil, "glyphs", SI_ULTRAASSISTANT_STOLEN_GLYPHS, SI_ULTRAASSISTANT_STOLEN_GLYPHS_TOOLTIP, isOff)
 

@@ -30,7 +30,7 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 - **Keys** (*Controls > Ultra Assistant*): mark / unmark junk, permanent junk, destroy the item under the mouse (with a quality limit).
 
 ### Stolen items & fence
-- **An action for each of 28 kinds** of stolen items: keep, launder, sell at the fence, or destroy.
+- **An action for each of 29 kinds** of stolen items: keep, launder, sell at the fence, or destroy. Wondrous Nowhere Keys are laundered by default and are never sold or destroyed.
 - Stolen weapons, armor and jewelry have their **own quality × trait grid** and value slider; stolen ornate / intricate items and glyphs too.
 - **At the fence:** shows the sales and launders left today, sells stolen junk and launders what you chose — within the daily limits and the gold you have. Pirharri the Smuggler only if you allow it.
 - The junk exceptions and the quest protections apply to stolen items as well.

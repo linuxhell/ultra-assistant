@@ -8,8 +8,12 @@ UA.ItemKinds = ItemKinds
 -- Items that are never sold, laundered or destroyed by Ultra Assistant
 local NEVER_TOUCH_ITEM_IDS = {
     [33235] = true, -- Wabbajack
-    [223701] = true, [224302] = true, -- Nowhere keys
+    [223701] = true, -- Nowhere key
 }
+local WONDROUS_NOWHERE_KEY_ITEM_ID = 224302
+
+-- kinds that may only be kept or laundered: never marked as junk, sold or destroyed
+ItemKinds.LAUNDER_ONLY = { nowhereKeys = true }
 local EDICT_ITEM_IDS = { [71779] = true, [73753] = true, [73754] = true }
 local LOCKPICK_ITEM_ID = 30357
 local UNOPENED_TREASURE_MAP_ITEM_ID = 224681
@@ -19,7 +23,8 @@ ItemKinds.ORDER = {
     { "weapons", SI_ULTRAASSISTANT_KIND_WEAPONS }, { "armor", SI_ULTRAASSISTANT_KIND_ARMOR }, { "jewelry", SI_ULTRAASSISTANT_KIND_JEWELRY },
     { "trash", SI_ULTRAASSISTANT_KIND_TRASH }, { "treasures", SI_ULTRAASSISTANT_KIND_TREASURES },
     { "treasureMaps", SI_ULTRAASSISTANT_KIND_TREASURE_MAPS }, { "edicts", SI_ULTRAASSISTANT_KIND_EDICTS },
-    { "lockpicks", SI_ULTRAASSISTANT_KIND_LOCKPICKS }, { "containers", SI_ULTRAASSISTANT_KIND_CONTAINERS },
+    { "lockpicks", SI_ULTRAASSISTANT_KIND_LOCKPICKS }, { "nowhereKeys", SI_ULTRAASSISTANT_KIND_NOWHERE_KEYS },
+    { "containers", SI_ULTRAASSISTANT_KIND_CONTAINERS },
     { "recipes", SI_ULTRAASSISTANT_KIND_RECIPES }, { "motifs", SI_ULTRAASSISTANT_KIND_MOTIFS },
     { "furnishings", SI_ULTRAASSISTANT_KIND_FURNISHINGS }, { "glyphs", SI_ULTRAASSISTANT_KIND_GLYPHS },
     { "runes", SI_ULTRAASSISTANT_KIND_RUNES }, { "potions", SI_ULTRAASSISTANT_KIND_POTIONS },
@@ -76,6 +81,7 @@ function ItemKinds.GetKind(item)
     if item.gearType == "jewelry" then return "jewelry" end
     if EDICT_ITEM_IDS[item.itemId] then return "edicts" end
     if item.itemId == LOCKPICK_ITEM_ID then return "lockpicks" end
+    if item.itemId == WONDROUS_NOWHERE_KEY_ITEM_ID then return "nowhereKeys" end
     if item.itemId == UNOPENED_TREASURE_MAP_ITEM_ID or item.specializedItemType == SPECIALIZED_ITEMTYPE_TROPHY_TREASURE_MAP then
         return "treasureMaps"
     end

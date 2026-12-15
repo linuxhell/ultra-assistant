@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.0
+- **Stolen Wondrous Nowhere Keys** are laundered at fences (new kind in *Stolen items & fence*, on by default).
+  They can only be kept or laundered: never marked as junk, sold or destroyed. The other Nowhere key and the
+  Wabbajack stay untouched.
+
 ## 2.4.3
 - Fixed: items taken out of a bank (by you, or by Lazy Writ Crafter for crafting writs) were destroyed when the total
   was above a rule's amount. Now only what you loot above the amount is destroyed (and everything above it once, when

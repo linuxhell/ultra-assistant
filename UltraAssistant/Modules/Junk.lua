@@ -83,6 +83,7 @@ end
 -- Returns Junk.ACTION_JUNK, Junk.ACTION_DESTROY or nil.
 function Junk.Evaluate(item, settings, stolenSettings)
     if item.kind == nil then return nil end -- items that are never touched (e.g. Wabbajack)
+    if ItemKinds.LAUNDER_ONLY[item.kind] then return nil end -- e.g. Wondrous Nowhere Keys: at most laundered
     if item.isCrafted or item.isLocked or item.isProtected then return nil end
     -- items taken from the bank, mail or guild store, or bought: only the player's own permanent junk list applies
     if item.isFromExcludedSource and not item.isPermanentJunk then return nil end
