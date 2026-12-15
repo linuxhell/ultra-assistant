@@ -610,6 +610,54 @@ local function DestroyExcessOf(bagId, slotIndex, stackCountChange)
     Utils.MoveItem(bagId, slotIndex, BAG_BACKPACK, emptySlot, toDestroy)
 end
 
+-- Items in the backpack above a rule's amount that may be destroyed (not locked, not protected by FCO ItemSaver)
+function Banking.GetBackpackExcess(itemId)
+    local rule = GetRules()[itemId]
+    if not rule then return 0 end
+    local excess = Banking.CountOwned(itemId, rule) - rule.amount
+    if excess <= 0 then return 0 end
+    local destroyable = 0
+    Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
+        if GetItemId(BAG_BACKPACK, slotIndex) == itemId and not IsItemPlayerLocked(BAG_BACKPACK, slotIndex)
+                and not UA.FCOIS.IsDestroyLocked(BAG_BACKPACK, slotIndex) then
+            destroyable = destroyable + GetSlotStackSize(BAG_BACKPACK, slotIndex)
+        end
+    end)
+    return zo_min(excess, destroyable)
+end
+
+-- Destroys what is in the backpack above the rule's amount (asked for when a rule is saved): whole stacks, smallest
+-- first; of the last stack only the part above the amount is split off and destroyed.
+function Banking.DestroyBackpackExcess(itemId)
+    local remaining = Banking.GetBackpackExcess(itemId)
+    if remaining <= 0 then return end
+    local stacks = {}
+    Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
+        if GetItemId(BAG_BACKPACK, slotIndex) == itemId and not IsItemPlayerLocked(BAG_BACKPACK, slotIndex)
+                and not UA.FCOIS.IsDestroyLocked(BAG_BACKPACK, slotIndex) then
+            stacks[#stacks + 1] = { slotIndex = slotIndex, size = GetSlotStackSize(BAG_BACKPACK, slotIndex) }
+        end
+    end)
+    table.sort(stacks, function(a, b) return a.size < b.size end)
+    for _, stack in ipairs(stacks) do
+        if remaining <= 0 then return end
+        if stack.size <= remaining then
+            UA.Junk.DestroySlot(BAG_BACKPACK, stack.slotIndex)
+            remaining = remaining - stack.size
+        else
+            local emptySlot = FindFirstEmptySlotInBag(BAG_BACKPACK)
+            if not emptySlot then
+                Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_NO_SPACE_TO_SPLIT)
+                return
+            end
+            pendingSplits[emptySlot] = { itemId = itemId, quantity = remaining }
+            Events.CallLater("BankingSplitTimeout_" .. emptySlot, 3000, function() pendingSplits[emptySlot] = nil end)
+            Utils.MoveItem(BAG_BACKPACK, stack.slotIndex, BAG_BACKPACK, emptySlot, remaining)
+            return
+        end
+    end
+end
+
 local function OnBackpackSlotChanged(_, bagId, slotIndex, _, _, _, stackCountChange)
     local pending = pendingSplits[slotIndex]
     if pending then

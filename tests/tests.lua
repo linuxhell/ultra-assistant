@@ -1361,4 +1361,45 @@ do
     check(furnishingsDropdown and furnishingsDropdown.choicesValues[#furnishingsDropdown.choicesValues] == "vaultWithdraw", "vault moves offered for furnishings")
 end
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Saving a rule when there is already more than the amount: offer to destroy the backpack part
+
+do
+    reset()
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    UA.ItemRuleDialog.OnInitialized(T.NewControl("UltraAssistantItemRuleDialog"))
+    T.Put(BAG_BANK, 0, { itemId = 1401, link = "banana", itemType = ITEMTYPE_INGREDIENT, stack = 200, maxStack = 200 })
+    T.Put(BAG_BACKPACK, 1, { itemId = 1401, link = "banana", itemType = ITEMTYPE_INGREDIENT, stack = 30, maxStack = 200 })
+    T.Put(BAG_BACKPACK, 2, { itemId = 1401, link = "banana", itemType = ITEMTYPE_INGREDIENT, stack = 12, maxStack = 200 })
+    T.Put(BAG_BACKPACK, 3, { itemId = 1401, link = "banana", itemType = ITEMTYPE_INGREDIENT, stack = 5, maxStack = 200, locked = true })
+    UA.ItemRuleDialog.Show(BAG_BACKPACK, 1)
+    local dialog = T.openDialog.dialog
+    dialog:GetNamedChild("AmountEdit"):SetText("200")
+    T.openDialog.info.buttons[1].callback(dialog)
+    check(T.openDialog.name == "ULTRAASSISTANT_DESTROY_EXCESS" and T.openDialog.textParams.mainTextParams[1] == 42,
+            "asked to destroy the 42 above the amount (locked ones not counted)")
+    T.dialogs.ULTRAASSISTANT_DESTROY_EXCESS.buttons[1].callback({ data = T.openDialog.data })
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1401) == 5 and UA.Utils.CountItemId(BAG_BANK, 1401) == 200, "backpack excess destroyed, bank and locked kept")
+
+    -- only part of a stack above the amount: split off and destroyed
+    reset()
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    T.Put(BAG_BANK, 0, { itemId = 1402, link = "apple", stack = 190, maxStack = 200 })
+    T.Put(BAG_BACKPACK, 1, { itemId = 1402, link = "apple", stack = 25, maxStack = 200 })
+    UA.settings.Banking.items.rules[1402] = { link = "apple", location = "bank", amount = 200, destroyExcess = true }
+    check(UA.Banking.GetBackpackExcess(1402) == 15, "15 above the amount")
+    UA.Banking.DestroyBackpackExcess(1402)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "only the 15 above it destroyed: " .. UA.Utils.CountItemId(BAG_BACKPACK, 1402))
+
+    -- without the destroy box nothing is asked
+    T.openDialog = nil
+    UA.ItemRuleDialog.OnInitialized(T.NewControl("UltraAssistantItemRuleDialog"))
+    UA.ItemRuleDialog.ShowForRule(1402)
+    T.openDialog.dialog:GetNamedChild("Destroy").checked = false
+    T.openDialog.info.buttons[1].callback(T.openDialog.dialog)
+    check(T.openDialog.name == "ULTRAASSISTANT_ITEM_RULE", "no question without the destroy box")
+end
+
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

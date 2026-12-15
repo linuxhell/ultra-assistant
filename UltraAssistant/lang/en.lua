@@ -209,7 +209,11 @@ local strings = {
     SI_ULTRAASSISTANT_DIALOG_LOCATION = "Keep it in",
     SI_ULTRAASSISTANT_DIALOG_AMOUNT = "Amount to keep",
     SI_ULTRAASSISTANT_DIALOG_DESTROY = "Destroy looted items above this amount",
-    SI_ULTRAASSISTANT_DIALOG_HINT = "The amount counts what you have in your backpack, your bank and the chosen storage. Only newly looted items above it are destroyed; nothing you already have.",
+    SI_ULTRAASSISTANT_DIALOG_HINT = "The amount counts what you have in your backpack, your bank and the chosen storage. Newly looted items above it are destroyed right away; for what is already in your backpack you are asked when you save.",
+    SI_ULTRAASSISTANT_DIALOG_EXCESS_TITLE = "Above the amount",
+    SI_ULTRAASSISTANT_DIALOG_EXCESS_TEXT = "<<1>>x <<2>> in your backpack are above the amount of <<3>>. Destroy them now?",
+    SI_ULTRAASSISTANT_DIALOG_EXCESS_DESTROY = "Destroy",
+    SI_ULTRAASSISTANT_DIALOG_EXCESS_KEEP = "Keep",
     SI_ULTRAASSISTANT_DIALOG_SAVE = "Save",
 
     -- Loot

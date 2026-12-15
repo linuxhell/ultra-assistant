@@ -38,16 +38,35 @@ local function Setup(dialog, data)
     ZO_CheckButton_SetCheckState(Dialog.destroyCheckButton, (rule and rule.destroyExcess) or (rule == nil and maxStack > 1))
 end
 
+local EXCESS_DIALOG_NAME = "ULTRAASSISTANT_DESTROY_EXCESS"
+
 local function Save(dialog)
     local data = dialog.data
     local amount = tonumber(Dialog.amountEdit:GetText()) or 0
+    local destroyExcess = ZO_CheckButton_IsChecked(Dialog.destroyCheckButton)
     UA.Banking.SetRule(data.itemId, {
         link = data.itemLink,
         location = selectedChoice.location,
         guildId = selectedChoice.guildId,
         houseBag = selectedChoice.houseBag,
         amount = amount,
-        destroyExcess = ZO_CheckButton_IsChecked(Dialog.destroyCheckButton),
+        destroyExcess = destroyExcess,
+    })
+    -- already above the amount (e.g. the bank holds it all): offer to destroy what is in the backpack now
+    local excess = destroyExcess and UA.Banking.GetBackpackExcess(data.itemId) or 0
+    if excess > 0 then
+        ZO_Dialogs_ShowDialog(EXCESS_DIALOG_NAME, { itemId = data.itemId }, { mainTextParams = { excess, data.itemLink, amount } })
+    end
+end
+
+local function RegisterExcessDialog()
+    ZO_Dialogs_RegisterCustomDialog(EXCESS_DIALOG_NAME, {
+        title = { text = SI_ULTRAASSISTANT_DIALOG_EXCESS_TITLE },
+        mainText = { text = SI_ULTRAASSISTANT_DIALOG_EXCESS_TEXT },
+        buttons = {
+            { text = SI_ULTRAASSISTANT_DIALOG_EXCESS_DESTROY, callback = function(dialog) UA.Banking.DestroyBackpackExcess(dialog.data.itemId) end },
+            { text = SI_ULTRAASSISTANT_DIALOG_EXCESS_KEEP },
+        },
     })
 end
 
@@ -63,6 +82,7 @@ function Dialog.OnInitialized(control)
     control:GetNamedChild("Hint"):SetText(GetString(SI_ULTRAASSISTANT_DIALOG_HINT))
     ZO_CheckButton_SetLabelText(Dialog.destroyCheckButton, GetString(SI_ULTRAASSISTANT_DIALOG_DESTROY))
 
+    RegisterExcessDialog()
     ZO_Dialogs_RegisterCustomDialog(DIALOG_NAME, {
         customControl = control,
         title = { text = SI_ULTRAASSISTANT_DIALOG_TITLE },

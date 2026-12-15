@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.1
+- Banking rules: when you save a rule with *Destroy looted items above this amount* and you already have more than
+  the amount (e.g. the bank holds it all), you are asked whether to destroy the part in your backpack now. Locked and
+  FCO ItemSaver protected items are never destroyed; of a stack only the part above the amount is.
+
 ## 2.4.0
 - **Every storage place for banking rules** (right-click > Banking rule; the bank stays the default):
   bank, house storage (any chest), **one house storage chest** of your own (shown by its name), the
