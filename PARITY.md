@@ -58,6 +58,7 @@ Since version 2.2.0 every Personal Assistant feature on this list is in Ultra As
 | Rules for individual items | ✅ 2.1 |
 | Rules set with a right-click on the item | ➕ 2.1 |
 | Bank, house storage **and guild banks** as rule targets | ➕ 2.1 |
+| **One house storage chest** (by its name) and the **furnishing vault** as rule targets | ➕ 2.4 |
 | Destroy looted items above a rule's amount (only the looted excess) | ➕ 2.1 |
 | Currencies: gold, Alliance Points, Tel Var, writ vouchers (min / max) | ✅ 2.1 |
 | Fill existing stacks first, exclude junk and stolen items, respect FCO ItemSaver | ✅ 2.1 / 2.2 |
@@ -65,6 +66,7 @@ Since version 2.2.0 every Personal Assistant feature on this list is in Ultra As
 | Per category: deposit / withdraw at the bank | ✅ 2.2 |
 | Per category: deposit / withdraw at **house storage** | ➕ 2.2 |
 | Per category: deposit at a **guild bank** you choose (bound items stay) | ➕ 2.2 |
+| Furnishings: deposit / withdraw at the **furnishing vault** | ➕ 2.4 |
 | Stack bank and backpack after banking | ✅ 2.2 |
 
 ## Loot

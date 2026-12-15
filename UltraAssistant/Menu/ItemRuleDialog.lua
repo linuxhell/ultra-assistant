@@ -10,14 +10,15 @@ local ICON_SIZE = 32
 
 local selectedChoice
 
-local function FillLocations(currentRule)
+local function FillLocations(currentRule, itemType)
     local comboBox = Dialog.locationComboBox
     comboBox:ClearItems()
     local entryToSelect
-    for _, choice in ipairs(UA.Banking.GetLocationChoices()) do
+    for _, choice in ipairs(UA.Banking.GetLocationChoices(itemType)) do
         local entry = comboBox:CreateItemEntry(choice.name, function() selectedChoice = choice end)
         comboBox:AddItem(entry, ZO_COMBOBOX_SUPPRESS_UPDATE)
         local isCurrent = currentRule and choice.location == currentRule.location and choice.guildId == currentRule.guildId
+                and choice.houseBag == currentRule.houseBag
         if entryToSelect == nil or isCurrent then
             entryToSelect = entry
             selectedChoice = choice
@@ -31,7 +32,7 @@ local function Setup(dialog, data)
     local maxStack = data.maxStack
     local icon = zo_iconFormat(GetItemLinkIcon(data.itemLink), ICON_SIZE, ICON_SIZE)
     Dialog.itemLabel:SetText(icon .. " " .. data.itemLink)
-    FillLocations(rule)
+    FillLocations(rule, GetItemLinkItemType(data.itemLink))
     -- new rules: one full stack, and for stackable items the excess is destroyed (can be changed here)
     Dialog.amountEdit:SetText(tostring(rule and rule.amount or maxStack))
     ZO_CheckButton_SetCheckState(Dialog.destroyCheckButton, (rule and rule.destroyExcess) or (rule == nil and maxStack > 1))
@@ -44,6 +45,7 @@ local function Save(dialog)
         link = data.itemLink,
         location = selectedChoice.location,
         guildId = selectedChoice.guildId,
+        houseBag = selectedChoice.houseBag,
         amount = amount,
         destroyExcess = ZO_CheckButton_IsChecked(Dialog.destroyCheckButton),
     })

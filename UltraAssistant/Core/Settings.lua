@@ -35,7 +35,7 @@ function Settings.Load()
     UA.characterSettings = character
     -- things the add-on remembers (not settings, so not part of import / export)
     UA.data = ZO_SavedVars:NewAccountWide(UA.savedVariablesName, UA.savedVariablesVersion, "Data",
-            { storedCounts = { house = {}, guild = {} } }, worldName)
+            { storedCounts = { house = {}, houseBags = {}, vault = {}, guild = {} } }, worldName)
     -- things remembered per character (by character id), e.g. the chosen food
     UA.characterData = ZO_SavedVars:NewCharacterIdSettings(UA.savedVariablesName, UA.savedVariablesVersion, "CharacterData",
             { consume = { buffs = {} } }, worldName)

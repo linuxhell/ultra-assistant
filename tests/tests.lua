@@ -1270,4 +1270,95 @@ do
     check(true, "changes while closed are fine")
 end
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- All storage places: bank (default), house storage or one chest, furnishing vault (furnishings), guild banks
+
+do
+    reset()
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    local chestA, chestB = BAG_HOUSE_BANK_ONE, BAG_HOUSE_BANK_ONE + 1
+    T.chests = { [chestA] = "Ore chest", [chestB] = "" }
+    T.collectibles[5000 + chestA], T.collectibles[5000 + chestB] = true, true
+    local function choiceNames(itemType)
+        local names = {}
+        for _, choice in ipairs(UA.Banking.GetLocationChoices(itemType)) do names[#names + 1] = choice.name end
+        return table.concat(names, "|")
+    end
+    check(choiceNames(ITEMTYPE_RAW_MATERIAL) == "Bank|House storage (any chest)|House storage: Ore chest|House storage: Chest|Guild bank: Traders",
+            "places for a material: " .. choiceNames(ITEMTYPE_RAW_MATERIAL))
+    check(choiceNames(ITEMTYPE_FURNISHING):find("|Furnishing vault|", 1, true) ~= nil, "furnishing vault offered for furnishings")
+
+    -- the dialog: bank is the default for a new rule; a chest can be chosen
+    UA.ItemRuleDialog.OnInitialized(T.NewControl("UltraAssistantItemRuleDialog"))
+    T.Put(BAG_BACKPACK, 1, { itemId = 1301, link = "iron", itemType = ITEMTYPE_RAW_MATERIAL, stack = 80 })
+    UA.ItemRuleDialog.Show(BAG_BACKPACK, 1)
+    local dialog = T.openDialog.dialog
+    local combo = dialog:GetNamedChild("Location").comboBox
+    check(combo.selected == combo.items[1] and combo.items[1].name == "Bank", "bank selected by default")
+    combo.items[3].callback()
+    dialog:GetNamedChild("AmountEdit"):SetText("100")
+    T.openDialog.info.buttons[1].callback(dialog)
+    local rule = UA.Banking.GetRule(1301)
+    check(rule.location == "house" and rule.houseBag == chestA and UA.Banking.GetLocationName(rule) == "House storage: Ore chest", "rule for one chest")
+    UA.ItemRuleDialog.ShowForRule(1301)
+    check(combo.selected == combo.items[3], "editing shows the chosen chest")
+
+    -- only that chest gets it
+    T.Fire(EVENT_OPEN_BANK, chestB)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(chestB, 1301) == 0, "other chest: nothing")
+    T.Fire(EVENT_CLOSE_BANK)
+    T.Fire(EVENT_OPEN_BANK, chestA)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(chestA, 1301) == 80, "the chosen chest: deposited")
+    T.Fire(EVENT_CLOSE_BANK)
+    check(UA.data.storedCounts.houseBags[chestA][1301] == 80, "chest amount remembered")
+    check(UA.Banking.CountOwned(1301, rule) == 80, "counted for destroying above the amount")
+
+    -- furnishing vault: furnishings only, ESO Plus to put in, not house storage
+    reset()
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    UA.settings.Banking.items.rules[1302] = { link = "chair", location = "vault", amount = 10, destroyExcess = false }
+    UA.settings.Banking.items.rules[1303] = { link = "wood", location = "house", amount = 10, destroyExcess = false }
+    T.Put(BAG_BACKPACK, 1, { itemId = 1302, link = "chair", itemType = ITEMTYPE_FURNISHING, stack = 3 })
+    T.Put(BAG_BACKPACK, 2, { itemId = 1302, link = "chair", itemType = ITEMTYPE_FURNISHING, stack = 1, crownCrate = true })
+    T.Put(BAG_BACKPACK, 3, { itemId = 1303, link = "wood", itemType = ITEMTYPE_RAW_MATERIAL, stack = 5 })
+    T.Fire(EVENT_OPEN_BANK, BAG_FURNITURE_VAULT)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_FURNITURE_VAULT, 1302) == 3, "furnishing into the vault (not the crown crate one)")
+    check(UA.Utils.CountItemId(BAG_FURNITURE_VAULT, 1303) == 0, "house storage rules do not use the vault")
+    T.Fire(EVENT_CLOSE_BANK)
+    check(UA.data.storedCounts.vault[1302] == 3, "vault amount remembered")
+    T.esoPlus = false
+    T.Put(BAG_BACKPACK, 4, { itemId = 1302, link = "chair", itemType = ITEMTYPE_FURNISHING, stack = 2 })
+    T.calls = {}
+    T.Fire(EVENT_OPEN_BANK, BAG_FURNITURE_VAULT)
+    T.RunUpdates()
+    check(#T.CallsOf("RequestMoveItem") == 0, "no deposits without ESO Plus")
+    T.Fire(EVENT_CLOSE_BANK)
+    T.esoPlus = true
+
+    -- furnishings category: vault deposit
+    reset()
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    local categories = UA.settings.Banking.categories
+    categories.enabled, categories.moves.furnishings = true, "vaultDeposit"
+    T.Put(BAG_BACKPACK, 1, { itemId = 1304, link = "lamp", itemType = ITEMTYPE_FURNISHING, stack = 2 })
+    T.Fire(EVENT_OPEN_BANK, BAG_FURNITURE_VAULT)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_FURNITURE_VAULT, 1304) == 2, "furnishings category into the vault")
+    T.Fire(EVENT_CLOSE_BANK)
+    categories.enabled = false
+    ZO_ClearTable(categories.moves)
+    local furnishingsDropdown
+    for _, control in ipairs(T.menuControls) do
+        if control.name == "Banking" then
+            for _, sub in ipairs(control.controls) do
+                if sub.name == "Furnishings" and sub.type == "dropdown" then furnishingsDropdown = sub end
+            end
+        end
+    end
+    check(furnishingsDropdown and furnishingsDropdown.choicesValues[#furnishingsDropdown.choicesValues] == "vaultWithdraw", "vault moves offered for furnishings")
+end
+
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

@@ -23,6 +23,16 @@ def main():
         sys.exit("needs Lua 5.1")
     runtime.execute(open(os.path.join(ROOT, "tests", "stubs.lua"), encoding="utf-8").read())
 
+    # reading a global that does not exist is an error (catches typos and names the game does not have);
+    # only optional add-ons may be missing
+    runtime.execute("""
+        local optional = { FCOIS = true, LibCharacterKnowledge = true, TamrielTradeCentrePrice = true, TamrielTradeCentre = true }
+        setmetatable(_G, { __index = function(_, name)
+            if optional[name] then return nil end
+            error("unknown global: " .. tostring(name), 2)
+        end })
+    """)
+
     globals_before = set(runtime.eval("(function() local t = {} for k in pairs(_G) do t[#t + 1] = k end return t end)()").values())
 
     manifest = open(os.path.join(ADDON, "UltraAssistant.txt"), encoding="utf-8").read().splitlines()

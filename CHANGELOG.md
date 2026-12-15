@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.4.0
+- **Every storage place for banking rules** (right-click > Banking rule; the bank stays the default):
+  bank, house storage (any chest), **one house storage chest** of your own (shown by its name), the
+  **furnishing vault** (furnishings only), and each of your guild banks.
+- **Furnishing vault:** rules and the *Furnishings* category (deposit / withdraw). Putting items in needs ESO Plus;
+  furnishings from crown crates that can be turned into gems stay out, as in the game.
+- Fixed: opening the furnishing vault was handled like a house storage chest.
+- Bags with gaps in their slot numbers (guild bank, craft bag, furnishing vault) are read with the game's own iterator.
+
 ## 2.3.0
 - **Rules window** (`/ua rules` or a key): tabs for banking rules, permanent junk and the shopping list, with the item's
   icon and tooltip. **Edit** a banking rule (place, amount, destroy above it) or a shopping amount, or **remove** any

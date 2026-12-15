@@ -45,11 +45,11 @@ end
 -- Bags
 
 -- Calls callback(slotIndex) for every slot of the bag; stops early when the callback returns true.
+-- Calls callback(slotIndex) for every slot of the bag, until it returns true. The game's iterator also knows the
+-- bags whose slot numbers have gaps (guild bank, craft bag, furnishing vault).
 function Utils.ForEachSlot(bagId, callback)
-    local slotIndex = ZO_GetNextBagSlotIndex(bagId)
-    while slotIndex do
+    for slotIndex in ZO_IterateBagSlots(bagId) do
         if callback(slotIndex) then return end
-        slotIndex = ZO_GetNextBagSlotIndex(bagId, slotIndex)
     end
 end
 

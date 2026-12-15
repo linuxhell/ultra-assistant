@@ -197,7 +197,7 @@ ITEM_DISPLAY_QUALITY_ARCANE, ITEM_DISPLAY_QUALITY_ARTIFACT, ITEM_DISPLAY_QUALITY
 T.strings = {}
 local nextStringId = 1
 function ZO_CreateStringId(name, text)
-    assert(_G[name] == nil, "string defined twice: " .. name)
+    assert(rawget(_G, name) == nil, "string defined twice: " .. name)
     _G[name] = nextStringId; T.strings[nextStringId] = text; nextStringId = nextStringId + 1
 end
 function SafeAddVersion() end
@@ -281,7 +281,7 @@ local function fill(target, defaults)
     return target
 end
 local function svTable(name, namespace, profile, key)
-    _G[name] = _G[name] or {}
+    _G[name] = rawget(_G, name) or {}
     local root = _G[name]
     root[profile] = root[profile] or {}
     root[profile]["@account"] = root[profile]["@account"] or {}
@@ -308,7 +308,7 @@ function LibAddonMenu2:OpenToPanel(panel) T.openedPanel = panel end
 -- game state ------------------------------------------------------------------------------------------------------------
 T.ResetBags = function()
     T.bags = {}
-    for bagId = 0, 16 do T.bags[bagId] = {} end
+    for bagId = 0, 17 do T.bags[bagId] = {} end
 end
 T.ResetBags()
 T.gold = 1000
@@ -513,7 +513,25 @@ function T_TransferToGuildBank(sourceBag, sourceSlot)
         T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, sourceBag, sourceSlot, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, -source.stack)
     end
 end
-function IsHouseBankBag(bagId) return bagId >= BAG_HOUSE_BANK_ONE and bagId <= BAG_HOUSE_BANK_TEN end
+BAG_FURNITURE_VAULT = 17
+-- like the game: the furnishing vault also counts as house storage here
+function IsHouseBankBag(bagId) return (bagId >= BAG_HOUSE_BANK_ONE and bagId <= BAG_HOUSE_BANK_TEN) or bagId == BAG_FURNITURE_VAULT end
+function IsFurnitureVault(bagId) return bagId == BAG_FURNITURE_VAULT end
+T.chests = {} -- [bagId] = nickname of an owned chest
+function GetCollectibleForBag(bagId) return T.chests[bagId] and (5000 + bagId) or 0 end
+function GetCollectibleNickname(id) return T.chests[id - 5000] end
+function GetCollectibleName(id) return "Chest" end
+T.esoPlus = true
+function IsESOPlusSubscriber() return T.esoPlus end
+function IsItemFromCrownCrate(bagId, slotIndex) local s = T.bags[bagId][slotIndex]; return s and s.crownCrate or false end
+function ZO_ShallowTableCopy(t) local c = {} for k, v in pairs(t) do c[k] = v end return c end
+function ZO_IterateBagSlots(bagId)
+    local index = nil
+    return function()
+        index = ZO_GetNextBagSlotIndex(bagId, index)
+        return index
+    end
+end
 T.guilds = { { id = 501, name = "Traders" } }
 T.selectedGuild, T.guildPermission = 501, true
 function GetNumGuilds() return #T.guilds end
@@ -646,7 +664,7 @@ protected("SelectSlotItem", function(bagId, slotIndex, actionSlot) record("Selec
 protected("BindItem", function(bagId, slotIndex) record("BindItem", bagId, slotIndex); slot(bagId, slotIndex).bound = true end)
 protected("ResearchSmithingTrait", function(bagId, slotIndex) record("ResearchSmithingTrait", bagId, slotIndex) end)
 local originalIsProtected = IsProtectedFunction
-function IsProtectedFunction(name) return originalIsProtected(name) or _G["T_" .. name] ~= nil end
+function IsProtectedFunction(name) return originalIsProtected(name) or rawget(_G, "T_" .. name) ~= nil end
 
 -- quickslots and buffs ------------------------------------------------------------------------------------------------------
 T.quickslots = {}
@@ -740,3 +758,5 @@ function T.Control()
     function c:SetHandler(name, handler) self.handlers[name] = handler end
     return c
 end
+const("RIGHT")
+const("LEFT")

@@ -2,14 +2,15 @@ local UA = UltraAssistant
 local Utils, Events = UA.Utils, UA.Events
 
 -- Banking
---   item rules (set with a right-click on an item): where to keep the item (bank, house storage, a guild bank),
+--   item rules (set with a right-click on an item): where to keep the item (bank, house storage, furnishing vault,
+--   a guild bank),
 --   how many, and whether looted items above that amount are destroyed right away
 --   deposits by these rules when the bank, a house storage chest or a guild bank is opened
 --   currencies: keeps the carried amount between a minimum and a maximum
 local Banking = UA:RegisterModule({
     name = "Banking",
     defaults = {
-        items = { enabled = true, bank = true, house = true, guild = false, rules = {} },
+        items = { enabled = true, bank = true, house = true, vault = true, guild = false, rules = {} },
         destroyExcess = { enabled = true },
         -- moves: [category] = one of the Banking.MOVE_* values; guildId: guild bank for "guild deposit"
         categories = { enabled = false, stackBags = true, moves = {}, guildId = 0 },
@@ -27,6 +28,11 @@ local Banking = UA:RegisterModule({
 Banking.LOCATION_BANK = "bank"
 Banking.LOCATION_HOUSE = "house"
 Banking.LOCATION_GUILD = "guild"
+Banking.LOCATION_VAULT = "vault" -- furnishing vault (ESO Plus): furnishings only
+
+local BANK_BAGS = { BAG_BANK, BAG_SUBSCRIBER_BANK }
+local HOUSE_BAGS = {}
+for bagId = BAG_HOUSE_BANK_ONE, BAG_HOUSE_BANK_TEN do HOUSE_BAGS[#HOUSE_BAGS + 1] = bagId end
 
 local MOVE_WAIT_TIMEOUT_MS = 2000
 local MAX_MOVES_PER_VISIT = 200
@@ -46,6 +52,7 @@ end
 Banking.MOVE_NONE, Banking.MOVE_DEPOSIT, Banking.MOVE_WITHDRAW = "none", "deposit", "withdraw" -- bank
 Banking.MOVE_HOUSE_DEPOSIT, Banking.MOVE_HOUSE_WITHDRAW = "houseDeposit", "houseWithdraw"
 Banking.MOVE_GUILD_DEPOSIT = "guildDeposit" -- guild banks are shared, so nothing is taken out of them automatically
+Banking.MOVE_VAULT_DEPOSIT, Banking.MOVE_VAULT_WITHDRAW = "vaultDeposit", "vaultWithdraw" -- only for furnishings
 
 local CATEGORY_BY_ITEM_TYPE = {}
 local function MapCategory(category, ...)
@@ -161,19 +168,34 @@ function Banking.ClearRules()
 end
 
 function Banking.GetLocationName(rule)
+    if rule.location == Banking.LOCATION_HOUSE and rule.houseBag then
+        return zo_strformat(GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_HOUSE_CHEST), Banking.GetHouseChestName(rule.houseBag) or rule.houseBag)
+    end
     if rule.location == Banking.LOCATION_HOUSE then return GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_HOUSE) end
+    if rule.location == Banking.LOCATION_VAULT then return GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_VAULT) end
     if rule.location == Banking.LOCATION_GUILD then
         return zo_strformat(GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_GUILD), GetGuildName(rule.guildId))
     end
     return GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_BANK)
 end
 
--- Choices for the rule dialog: list of { name, location, guildId }
-function Banking.GetLocationChoices()
+-- Choices for the rule dialog, bank first (the default): list of { name, location, guildId, houseBag }.
+-- House storage: any chest, or one chest you own; the furnishing vault only for furnishings; every guild bank.
+function Banking.GetLocationChoices(itemType)
     local choices = {
         { name = GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_BANK), location = Banking.LOCATION_BANK },
         { name = GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_HOUSE), location = Banking.LOCATION_HOUSE },
     }
+    for _, bagId in ipairs(HOUSE_BAGS) do
+        local chestName = Banking.GetHouseChestName(bagId)
+        if chestName then
+            choices[#choices + 1] = { name = zo_strformat(GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_HOUSE_CHEST), chestName),
+                                      location = Banking.LOCATION_HOUSE, houseBag = bagId }
+        end
+    end
+    if itemType == ITEMTYPE_FURNISHING then
+        choices[#choices + 1] = { name = GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_VAULT), location = Banking.LOCATION_VAULT }
+    end
     for guildIndex = 1, GetNumGuilds() do
         local guildId = GetGuildId(guildIndex)
         choices[#choices + 1] = {
@@ -198,16 +220,26 @@ local function CountInBags(bags, itemId)
     return count
 end
 
-local BANK_BAGS = { BAG_BANK, BAG_SUBSCRIBER_BANK }
-local HOUSE_BAGS = {}
-for bagId = BAG_HOUSE_BANK_ONE, BAG_HOUSE_BANK_TEN do HOUSE_BAGS[#HOUSE_BAGS + 1] = bagId end
+
+-- Name of a house storage chest (its nickname, else the collectible name); nil if the account does not own it
+function Banking.GetHouseChestName(bagId)
+    local collectibleId = GetCollectibleForBag(bagId)
+    if collectibleId == 0 or not IsCollectibleUnlocked(collectibleId) then return nil end
+    local nickname = GetCollectibleNickname(collectibleId)
+    return zo_strformat("<<1>>", nickname ~= "" and nickname or GetCollectibleName(collectibleId))
+end
 
 -- How many of the item the account has where the rule can see it: backpack, bank, and the rule's storage.
 function Banking.CountOwned(itemId, rule)
     local count = Utils.CountItemId(BAG_BACKPACK, itemId) + CountInBags(BANK_BAGS, itemId)
     local stored = GetStoredCounts()
-    if rule.location == Banking.LOCATION_HOUSE then
+    if rule.location == Banking.LOCATION_HOUSE and rule.houseBag then
+        local chestCounts = stored.houseBags[rule.houseBag]
+        count = count + (chestCounts and chestCounts[itemId] or 0)
+    elseif rule.location == Banking.LOCATION_HOUSE then
         count = count + (stored.house[itemId] or 0)
+    elseif rule.location == Banking.LOCATION_VAULT then
+        count = count + (stored.vault[itemId] or 0)
     elseif rule.location == Banking.LOCATION_GUILD then
         local guildCounts = stored.guild[rule.guildId]
         count = count + (guildCounts and guildCounts[itemId] or 0)
@@ -222,6 +254,8 @@ local function RememberStoredCounts(location, guildId)
         if rule.location == location then
             if location == Banking.LOCATION_HOUSE then
                 counts[itemId] = CountInBags(HOUSE_BAGS, itemId)
+            elseif location == Banking.LOCATION_VAULT then
+                counts[itemId] = Utils.CountItemId(BAG_FURNITURE_VAULT, itemId)
             elseif rule.guildId == guildId then
                 counts[itemId] = Utils.CountItemId(BAG_GUILDBANK, itemId)
             end
@@ -229,6 +263,13 @@ local function RememberStoredCounts(location, guildId)
     end
     if location == Banking.LOCATION_HOUSE then
         stored.house = counts
+        for _, bagId in ipairs(HOUSE_BAGS) do
+            local chestCounts = {}
+            for itemId in pairs(counts) do chestCounts[itemId] = Utils.CountItemId(bagId, itemId) end
+            stored.houseBags[bagId] = chestCounts
+        end
+    elseif location == Banking.LOCATION_VAULT then
+        stored.vault = counts
     else
         stored.guild[guildId] = counts
     end
@@ -239,13 +280,24 @@ end
 
 local function IsDepositProtected(bagId, slotIndex, location)
     local apiName = (location == Banking.LOCATION_GUILD and "IsGuildBankDepositLocked")
-            or (location == Banking.LOCATION_HOUSE and "IsHouseBankDepositLocked") or "IsPlayerBankDepositLocked"
+            or ((location == Banking.LOCATION_HOUSE or location == Banking.LOCATION_VAULT) and "IsHouseBankDepositLocked")
+            or "IsPlayerBankDepositLocked"
     return UA.FCOIS.IsLockedAt(apiName, bagId, slotIndex)
 end
 
+-- Can the furnishing vault take this item? Only furnishings, not ones from crown crates that can be turned into gems,
+-- and only with ESO Plus (without it the vault can only be emptied).
+function Banking.CanGoIntoVault(itemType, isFromCrownCrate, isSubscriber)
+    return itemType == ITEMTYPE_FURNISHING and not isFromCrownCrate and isSubscriber
+end
+
 -- Can this backpack slot be put into storage? Junk stays for selling; stolen items are refused by every storage;
--- bound items are refused by guild banks.
+-- bound items are refused by guild banks; the furnishing vault takes furnishings only.
 local function CanDeposit(slotIndex, location)
+    if location == Banking.LOCATION_VAULT and not Banking.CanGoIntoVault(GetItemType(BAG_BACKPACK, slotIndex),
+            IsItemFromCrownCrate(BAG_BACKPACK, slotIndex), IsESOPlusSubscriber()) then
+        return false
+    end
     return not IsItemJunk(BAG_BACKPACK, slotIndex) and not IsItemStolen(BAG_BACKPACK, slotIndex)
             and not (location == Banking.LOCATION_GUILD and IsItemBound(BAG_BACKPACK, slotIndex))
             and not IsDepositProtected(BAG_BACKPACK, slotIndex, location)
@@ -334,6 +386,8 @@ local function FindCategoryMove()
         depositMove, withdrawMove, storageBags = Banking.MOVE_DEPOSIT, Banking.MOVE_WITHDRAW, BANK_BAGS
     elseif visit.location == Banking.LOCATION_HOUSE then
         depositMove, withdrawMove, storageBags = Banking.MOVE_HOUSE_DEPOSIT, Banking.MOVE_HOUSE_WITHDRAW, visit.targetBags
+    elseif visit.location == Banking.LOCATION_VAULT then
+        depositMove, withdrawMove, storageBags = Banking.MOVE_VAULT_DEPOSIT, Banking.MOVE_VAULT_WITHDRAW, visit.targetBags
     elseif visit.location == Banking.LOCATION_GUILD and visit.guildId == categories.guildId then
         depositMove, storageBags = Banking.MOVE_GUILD_DEPOSIT, visit.targetBags
     else
@@ -355,7 +409,7 @@ local function FindCategoryMove()
         end
     end)
     if found or not withdrawMove then return found end
-    local withdrawProtection = visit.location == Banking.LOCATION_HOUSE and "IsHouseBankWithdrawLocked" or "IsPlayerBankWithdrawLocked"
+    local withdrawProtection = visit.location == Banking.LOCATION_BANK and "IsPlayerBankWithdrawLocked" or "IsHouseBankWithdrawLocked"
     for _, bagId in ipairs(storageBags) do
         Utils.ForEachSlot(bagId, function(slotIndex)
             if Matches(bagId, slotIndex, withdrawMove) and not UA.FCOIS.IsLockedAt(withdrawProtection, bagId, slotIndex) then
@@ -375,8 +429,12 @@ end
 local function FindNextMove()
     if not AreItemRulesOnHere() then return end
     for itemId, rule in pairs(GetRules()) do
-        if rule.location == visit.location and (visit.location ~= Banking.LOCATION_GUILD or rule.guildId == visit.guildId) then
-            if visit.startCounts[itemId] == nil then visit.startCounts[itemId] = CountInBags(visit.countBags, itemId) end
+        local isHere = rule.location == visit.location and (visit.location ~= Banking.LOCATION_GUILD or rule.guildId == visit.guildId)
+                and (rule.houseBag == nil or rule.houseBag == visit.targetBags[1]) -- a rule for one chest: only at that chest
+        if isHere then
+            if visit.startCounts[itemId] == nil then
+                visit.startCounts[itemId] = CountInBags(rule.houseBag and { rule.houseBag } or visit.countBags, itemId)
+            end
             local missing = rule.amount - visit.startCounts[itemId] - (visit.moved[itemId] or 0)
             if missing > 0 then
                 local slotIndex, stack = FindBackpackSource(itemId, missing, visit.location)
@@ -488,6 +546,13 @@ end
 
 local function OnOpenBank(_, bankBag)
     local items = GetSettings().items
+    -- the furnishing vault counts as house storage for IsHouseBankBag, so it is checked first
+    if IsFurnitureVault(bankBag) then
+        if (items.enabled and items.vault) or GetSettings().categories.enabled then
+            StartVisit(Banking.LOCATION_VAULT, { BAG_FURNITURE_VAULT }, { BAG_FURNITURE_VAULT }, GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_VAULT))
+        end
+        return
+    end
     if IsHouseBankBag(bankBag) then
         if (items.enabled and items.house) or GetSettings().categories.enabled then
             StartVisit(Banking.LOCATION_HOUSE, HOUSE_BAGS, { bankBag }, GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_HOUSE))
@@ -594,6 +659,7 @@ function Banking:BuildMenu(controls)
         bind.Checkbox("items", "enabled", SI_ULTRAASSISTANT_BANKING_RULES_ENABLED, nil, updateEvents),
         bind.Checkbox("items", "bank", SI_ULTRAASSISTANT_BANKING_RULES_BANK, nil, itemsOff),
         bind.Checkbox("items", "house", SI_ULTRAASSISTANT_BANKING_RULES_HOUSE, nil, itemsOff),
+        bind.Checkbox("items", "vault", SI_ULTRAASSISTANT_BANKING_RULES_VAULT, SI_ULTRAASSISTANT_BANKING_RULES_VAULT_TOOLTIP, itemsOff),
         bind.Checkbox("items", "guild", SI_ULTRAASSISTANT_BANKING_RULES_GUILD, SI_ULTRAASSISTANT_BANKING_RULES_GUILD_TOOLTIP, itemsOff),
         { type = "button", name = GetString(SI_ULTRAASSISTANT_RULES_OPEN), func = function() UA.RulesWindow.Show(UA.RulesWindow.TAB_BANKING) end, width = "half" },
         { type = "button", name = GetString(SI_ULTRAASSISTANT_BANKING_RULES_CLEAR), func = Banking.ClearRules, isDangerous = true,
@@ -632,9 +698,18 @@ function Banking:BuildMenu(controls)
                     SI_ULTRAASSISTANT_BANKING_CATEGORIES_GUILD_TOOLTIP, guildNames, guildIds,
                     { disabledBy = "categories", onChange = Banking.UpdateEventRegistrations }))
             index = index + 1
+            -- furnishings can also go into / come out of the furnishing vault
+            local furnishingNames, furnishingValues = ZO_ShallowTableCopy(names), ZO_ShallowTableCopy(values)
+            furnishingNames[#furnishingNames + 1] = GetString(SI_ULTRAASSISTANT_BANKING_MOVE_VAULT_DEPOSIT)
+            furnishingNames[#furnishingNames + 1] = GetString(SI_ULTRAASSISTANT_BANKING_MOVE_VAULT_WITHDRAW)
+            furnishingValues[#furnishingValues + 1] = Banking.MOVE_VAULT_DEPOSIT
+            furnishingValues[#furnishingValues + 1] = Banking.MOVE_VAULT_WITHDRAW
             for offset, category in ipairs(Banking.CATEGORIES) do
+                local isFurnishings = category[1] == "furnishings"
                 local control = {
-                    type = "dropdown", name = GetString(category[2]), choices = names, choicesValues = values,
+                    type = "dropdown", name = GetString(category[2]),
+                    choices = isFurnishings and furnishingNames or names,
+                    choicesValues = isFurnishings and furnishingValues or values,
                     getFunc = function() return GetSettings().categories.moves[category[1]] or Banking.MOVE_NONE end,
                     setFunc = function(value) GetSettings().categories.moves[category[1]] = value ~= Banking.MOVE_NONE and value or nil end,
                     default = Banking.MOVE_NONE,
