@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.2
+- Fixed: *Destroy cheap junk* only worked for brand-new items marked by the junk rules. Now every junk item in the
+  backpack worth at most the chosen gold (whole stack, as the inventory shows it) is destroyed — also permanent junk,
+  junk marked by hand or by another add-on, stacks that grew, and junk that was already there (checked after logging
+  in and when the setting changes). More valuable junk stays for selling. Never while a store, bank or mail is open;
+  locked, protected and quest items are kept.
+
 ## 2.6.1
 - **Fishing bait:** new banking category (bank / house storage / guild bank) and a junk option to mark all bait as
   junk (off by default). Stolen bait already had its own line in *Stolen items & fence*.

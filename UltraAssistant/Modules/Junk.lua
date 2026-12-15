@@ -83,6 +83,16 @@ end
 
 -- item: facts from Junk.GetItemFacts. settings: Junk settings. stolenSettings: Stolen settings.
 -- Returns Junk.ACTION_JUNK, Junk.ACTION_DESTROY or nil.
+-- "Destroy cheap junk": should this item, marked as junk (by a rule, the permanent list, by hand or by another
+-- add-on), be destroyed? Value = merchant price of the whole stack, as the inventory shows it.
+function Junk.ShouldDestroyJunk(item, settings, stolenSettings)
+    if item.kind == nil or ItemKinds.LAUNDER_ONLY[item.kind] or item.isLocked or item.isProtected then return false end
+    if ItemKinds.IsQuestProtected(item, settings.questProtection) then return false end
+    if item.isStolen and not stolenSettings.enabled then return false end
+    local destroy = item.isStolen and stolenSettings.destroy or settings.destroy
+    return destroy.enabled and item.sellValue <= destroy.maxValue and item.quality <= destroy.maxQuality
+end
+
 function Junk.Evaluate(item, settings, stolenSettings)
     if item.kind == nil then return nil end -- items that are never touched (e.g. Wabbajack)
     if ItemKinds.LAUNDER_ONLY[item.kind] then return nil end -- e.g. Wondrous Nowhere Keys: at most laundered
@@ -97,7 +107,9 @@ function Junk.Evaluate(item, settings, stolenSettings)
         end
         return nil
     end
-    if item.isPermanentJunk and settings.permanent.enabled then return Junk.ACTION_JUNK end
+    if item.isPermanentJunk and settings.permanent.enabled then
+        return Junk.ShouldDestroyJunk(item, settings, stolenSettings) and Junk.ACTION_DESTROY or Junk.ACTION_JUNK
+    end
     if not settings.rules.enabled then return nil end
     if ItemKinds.IsQuestProtected(item, settings.questProtection) then return nil end
 
@@ -199,6 +211,36 @@ local function OnNewItem(_, bagId, slotIndex)
     elseif action == Junk.ACTION_DESTROY then
         Junk.DestroySlot(bagId, slotIndex)
     end
+end
+
+-- Junk in the backpack that is cheap enough: destroyed, also when it was marked by hand or got more in its stack.
+-- Not while a store, bank, mail or guild store is open (selling there must not be disturbed).
+local function DestroyIfCheapJunk(bagId, slotIndex)
+    if not IsItemJunk(bagId, slotIndex) or Junk.IsItemFromExcludedSource() then return end
+    local item = Junk.GetItemFacts(bagId, slotIndex)
+    if Junk.ShouldDestroyJunk(item, GetSettings(), UA.settings.Stolen) then Junk.DestroySlot(bagId, slotIndex) end
+end
+
+local function OnBackpackSlotChanged(_, bagId, slotIndex)
+    if GetItemId(bagId, slotIndex) == 0 then return end
+    DestroyIfCheapJunk(bagId, slotIndex)
+end
+
+-- The whole backpack, one item every 100 ms: after logging in and when the destroy settings change
+function Junk.DestroyCheapJunk()
+    local slots = {}
+    Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
+        if IsItemJunk(BAG_BACKPACK, slotIndex) then slots[#slots + 1] = slotIndex end
+    end)
+    Utils.RunQueue("JunkDestroyCheap", slots, 100, function(slotIndex)
+        if GetItemId(BAG_BACKPACK, slotIndex) ~= 0 then DestroyIfCheapJunk(BAG_BACKPACK, slotIndex) end
+    end)
+end
+
+-- After a settings change, once the slider has stopped moving
+function Junk.DestroyCheapJunkSoon()
+    Junk.UpdateEventRegistrations()
+    Events.CallLater("JunkDestroyCheapSoon", 1500, Junk.DestroyCheapJunk)
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -353,6 +395,15 @@ function Junk.UpdateEventRegistrations()
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
             REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT,
             REGISTER_FILTER_IS_NEW_ITEM, true)
+    -- "destroy cheap junk" on: any change of a backpack slot (marked as junk by hand, stack grew) is checked
+    local isDestroying = GetSettings().destroy.enabled or UA.settings.Stolen.destroy.enabled
+    Events.SetRegistered(isDestroying, "JunkCheapCheck", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackSlotChanged,
+            REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
+            REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
+    Events.SetRegistered(isDestroying, "JunkCheapOnLogin", EVENT_PLAYER_ACTIVATED, function()
+        Events.Unregister("JunkCheapOnLogin", EVENT_PLAYER_ACTIVATED)
+        Junk.DestroyCheapJunk()
+    end)
 end
 
 -- 2.0: one set of rules with "up to quality"; 2.1: notStolen / stolen groups with limits with / without trait.
@@ -431,9 +482,10 @@ end
 
 function Junk.AddDestroyControls(list, bind, enabledNameId)
     local qualityNames, qualityValues = GetQualityChoicesWithoutOff()
-    local isOff = { disabledBy = "destroy" }
+    -- a change applies to the junk already in the backpack too
+    local isOff = { disabledBy = "destroy", onChange = Junk.DestroyCheapJunkSoon }
     list[#list + 1] = bind.Checkbox("destroy", "enabled", enabledNameId, SI_ULTRAASSISTANT_JUNK_DESTROY_ENABLED_TOOLTIP,
-            { warningId = SI_ULTRAASSISTANT_JUNK_DESTROY_WARNING })
+            { warningId = SI_ULTRAASSISTANT_JUNK_DESTROY_WARNING, onChange = Junk.DestroyCheapJunkSoon })
     list[#list + 1] = bind.Slider("destroy", "maxValue", SI_ULTRAASSISTANT_JUNK_DESTROY_MAX_VALUE, SI_ULTRAASSISTANT_JUNK_DESTROY_MAX_VALUE_TOOLTIP, 0, 1000, 1, isOff)
     list[#list + 1] = bind.Dropdown("destroy", "maxQuality", SI_ULTRAASSISTANT_JUNK_DESTROY_MAX_QUALITY, nil, qualityNames, qualityValues, isOff)
 end

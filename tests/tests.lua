@@ -1491,4 +1491,50 @@ do
     ZO_ClearTable(categories.moves)
 end
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Destroy cheap junk: every junk item in the backpack, however it became junk
+
+do
+    reset()
+    local junk = UA.settings.Junk
+    junk.destroy.enabled, junk.destroy.maxValue, junk.destroy.maxQuality = true, 39, ITEM_DISPLAY_QUALITY_LEGENDARY
+    -- already junk before (by hand / older version): destroyed after login, valuable junk stays
+    T.Put(BAG_BACKPACK, 1, { itemId = 1501, link = "flint", itemType = ITEMTYPE_STYLE_MATERIAL, stack = 1, sellValue = 35, junk = true })
+    T.Put(BAG_BACKPACK, 2, { itemId = 1502, link = "bone", itemType = ITEMTYPE_STYLE_MATERIAL, stack = 3, sellValue = 38, junk = true })
+    T.Put(BAG_BACKPACK, 3, { itemId = 1503, link = "gem", itemType = ITEMTYPE_SOUL_GEM, stack = 1, sellValue = 15, junk = true, locked = true })
+    T.Put(BAG_BACKPACK, 4, { itemId = 1504, link = "potion", itemType = ITEMTYPE_POTION, stack = 1, sellValue = 5 })
+    UA.Junk.UpdateEventRegistrations()
+    T.Fire(EVENT_PLAYER_ACTIVATED)
+    T.RunUpdates()
+    check(T.bags[BAG_BACKPACK][1] == nil, "junk worth 35 destroyed")
+    check(T.bags[BAG_BACKPACK][2] ~= nil, "junk stack worth 114 (3 x 38) kept for selling")
+    check(T.bags[BAG_BACKPACK][3] ~= nil and T.bags[BAG_BACKPACK][4] ~= nil, "locked junk and non-junk kept")
+
+    -- marked as junk by hand
+    T.bags[BAG_BACKPACK][4].junk = true
+    T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, 4, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, 0)
+    check(T.bags[BAG_BACKPACK][4] == nil, "marked by hand: destroyed")
+
+    -- permanent junk follows the destroy limits too
+    junk.permanent.items[1505] = "nickel"
+    newItem(5, { itemId = 1505, link = "nickel", itemType = ITEMTYPE_STYLE_MATERIAL, stack = 1, sellValue = 23 })
+    check(T.bags[BAG_BACKPACK][5] == nil, "cheap permanent junk destroyed")
+    newItem(6, { itemId = 1505, link = "nickel", itemType = ITEMTYPE_STYLE_MATERIAL, stack = 2, sellValue = 46 })
+    check(T.bags[BAG_BACKPACK][6] and T.bags[BAG_BACKPACK][6].junk == true, "permanent junk worth more: marked for selling")
+
+    -- not while a store is open (selling)
+    T.interaction = INTERACTION_VENDOR
+    T.Put(BAG_BACKPACK, 7, { itemId = 1506, link = "rag", itemType = ITEMTYPE_TRASH, stack = 1, sellValue = 2, junk = true })
+    T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, 7, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, 0)
+    check(T.bags[BAG_BACKPACK][7] ~= nil, "nothing destroyed at a store")
+    T.interaction = INTERACTION_NONE
+
+    -- raising the limit in the menu: applied to the backpack
+    junk.destroy.maxValue = 200
+    UA.Junk.DestroyCheapJunkSoon()
+    T.RunUpdates()
+    check(T.bags[BAG_BACKPACK][2] == nil and T.bags[BAG_BACKPACK][7] == nil, "new limit applied to junk already there")
+    junk.destroy.enabled = false
+end
+
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

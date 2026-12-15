@@ -112,7 +112,7 @@ local strings = {
     SI_ULTRAASSISTANT_JUNK_SELL_MERCHANT_TOOLTIP = "Sells all junk (not stolen) when you talk to a merchant.",
     SI_ULTRAASSISTANT_JUNK_HEADER_DESTROY = "Destroy instead of marking",
     SI_ULTRAASSISTANT_JUNK_DESTROY_JUNK = "Destroy cheap junk",
-    SI_ULTRAASSISTANT_JUNK_DESTROY_ENABLED_TOOLTIP = "New items that would be marked as junk are destroyed instead, when they are worth at most the gold and have at most the quality below.",
+    SI_ULTRAASSISTANT_JUNK_DESTROY_ENABLED_TOOLTIP = "Junk in your backpack that is worth at most the gold and has at most the quality below is destroyed; more valuable junk stays for selling. This covers every junk item: marked by the rules, the permanent list, by hand or by another add-on. Locked, protected and quest items are kept.",
     SI_ULTRAASSISTANT_JUNK_DESTROY_MAX_VALUE = "Worth at most (gold)",
     SI_ULTRAASSISTANT_JUNK_DESTROY_MAX_VALUE_TOOLTIP = "Merchant price of the whole stack. 0 = only items worth nothing.",
     SI_ULTRAASSISTANT_JUNK_DESTROY_MAX_QUALITY = "Quality at most",
