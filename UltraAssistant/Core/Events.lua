@@ -45,6 +45,13 @@ function Events.CallLater(id, delayMs, callback)
     end)
 end
 
+-- Runs callback every intervalMs until Events.Cancel(id) (or a new Every / CallLater with the same id)
+function Events.Every(id, intervalMs, callback)
+    local namespace = GetNamespace("CallLater_" .. id)
+    EVENT_MANAGER:UnregisterForUpdate(namespace)
+    EVENT_MANAGER:RegisterForUpdate(namespace, intervalMs, callback)
+end
+
 function Events.Cancel(id)
     EVENT_MANAGER:UnregisterForUpdate(GetNamespace("CallLater_" .. id))
 end

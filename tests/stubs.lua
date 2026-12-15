@@ -760,3 +760,5 @@ function T.Control()
 end
 const("RIGHT")
 const("LEFT")
+function GetGameTimeMilliseconds() return T.now end
+function zo_iconTextFormat(icon, width, height, text) return text end

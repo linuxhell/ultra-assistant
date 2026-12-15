@@ -34,7 +34,10 @@ local BANK_BAGS = { BAG_BANK, BAG_SUBSCRIBER_BANK }
 local HOUSE_BAGS = {}
 for bagId = BAG_HOUSE_BANK_ONE, BAG_HOUSE_BANK_TEN do HOUSE_BAGS[#HOUSE_BAGS + 1] = bagId end
 
-local MOVE_WAIT_TIMEOUT_MS = 2000
+-- Pace of moving items: after each move the bags are checked every 50 ms, and the next move starts as soon as the
+-- item has left its slot (about as fast as the game allows). A move that has not happened after 3 s is given up.
+local MOVE_CHECK_INTERVAL_MS = 50
+local MOVE_TIMEOUT_MS = 3000
 local MAX_MOVES_PER_VISIT = 200
 
 local CURRENCIES = {
@@ -350,33 +353,52 @@ local visit
 local RunNextMove
 
 local function FinishVisit()
-    if not visit then return end
-    if GetSettings().chat.showMoves then
-        for itemId, quantity in pairs(visit.moved) do
-            local rule = GetRules()[itemId]
-            Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_DEPOSITED, quantity, rule and rule.link or itemId, visit.name)
+    if not visit or visit.isFinished then return end
+    if GetSettings().chat.showMoves and visit.transferred > 0 then
+        if visit.failed > 0 then
+            Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_SOME_FAILED, visit.failed)
+        else
+            Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_ALL_TRANSFERRED)
         end
-    end
-    if GetSettings().chat.showMoves then
-        if visit.categoryMoves.deposited > 0 then Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_CATEGORY_DEPOSITED, visit.categoryMoves.deposited) end
-        if visit.categoryMoves.withdrawn > 0 then Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_CATEGORY_WITHDRAWN, visit.categoryMoves.withdrawn) end
     end
     if visit.location == Banking.LOCATION_BANK and visit.moves > 0 and GetSettings().categories.stackBags then
         StackBag(BAG_BANK)
         StackBag(BAG_SUBSCRIBER_BANK)
         StackBag(BAG_BACKPACK)
     end
-    Events.Unregister("BankingMoveDone", EVENT_INVENTORY_SINGLE_SLOT_UPDATE)
-    Events.Cancel("BankingMoveTimeout")
+    Events.Cancel("BankingMoveCheck")
     visit.isFinished = true
 end
 
-local function WaitForMove()
-    Events.Register("BankingMoveDone", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, function()
-        Events.Unregister("BankingMoveDone", EVENT_INVENTORY_SINGLE_SLOT_UPDATE)
-        Events.CallLater("BankingMoveTimeout", 100, RunNextMove)
-    end, REGISTER_FILTER_BAG_ID, BAG_BACKPACK)
-    Events.CallLater("BankingMoveTimeout", MOVE_WAIT_TIMEOUT_MS, RunNextMove)
+local function GetIconLink(itemLink)
+    return zo_iconTextFormat(GetItemLinkIcon(itemLink), 18, 18, itemLink)
+end
+
+-- Waits until the item has left its slot (move done), prints it, and starts the next move right away.
+-- move: sourceBag, sourceSlot, originalStack, itemId, quantity, link, messageId (nil: no chat line, e.g. a split), place,
+--       isRule (counts towards the item rule's amount)
+local function WaitForMove(move)
+    local originalStack = move.originalStack -- read before the move was requested
+    local startedAt = GetGameTimeMilliseconds()
+    Events.Every("BankingMoveCheck", MOVE_CHECK_INTERVAL_MS, function()
+        if not visit or visit.isFinished then return Events.Cancel("BankingMoveCheck") end
+        local isDone = GetItemId(move.sourceBag, move.sourceSlot) ~= move.itemId
+                or GetSlotStackSize(move.sourceBag, move.sourceSlot) <= originalStack - move.quantity
+        if not isDone and GetGameTimeMilliseconds() - startedAt < MOVE_TIMEOUT_MS then return end
+        Events.Cancel("BankingMoveCheck")
+        if move.messageId then
+            if isDone then
+                visit.transferred = visit.transferred + 1
+                if move.isRule then visit.moved[move.itemId] = (visit.moved[move.itemId] or 0) + move.quantity end
+                if GetSettings().chat.showMoves then Utils.Print(move.messageId, move.quantity, GetIconLink(move.link), move.place) end
+            else
+                visit.failed = visit.failed + 1
+                visit.skipped[move.sourceBag .. ":" .. move.sourceSlot] = true
+                Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_NOT_MOVED, GetIconLink(move.link), move.place)
+            end
+        end
+        RunNextMove()
+    end)
 end
 
 -- Next "deposit / withdraw everything of a category" move: { source bag, slot, target bags }
@@ -447,7 +469,6 @@ local function FindNextMove()
 end
 
 RunNextMove = function()
-    Events.Unregister("BankingMoveDone", EVENT_INVENTORY_SINGLE_SLOT_UPDATE)
     if not visit or visit.isFinished then return end
     if visit.moves >= MAX_MOVES_PER_VISIT then return FinishVisit() end
 
@@ -457,12 +478,15 @@ RunNextMove = function()
         if not categoryMove then return FinishVisit() end
         local sourceBag, sourceSlot, targetBags = categoryMove[1], categoryMove[2], categoryMove[3]
         local movedItemId, movedStack = GetItemId(sourceBag, sourceSlot), GetSlotStackSize(sourceBag, sourceSlot)
+        local move = { sourceBag = sourceBag, sourceSlot = sourceSlot, originalStack = movedStack, itemId = movedItemId, place = visit.name,
+                       link = GetItemLink(sourceBag, sourceSlot, LINK_STYLE_BRACKETS),
+                       messageId = sourceBag == BAG_BACKPACK and SI_ULTRAASSISTANT_BANKING_CHAT_DEPOSITED or SI_ULTRAASSISTANT_BANKING_CHAT_WITHDRAWN }
         if visit.location == Banking.LOCATION_GUILD then
             visit.skipped[sourceBag .. ":" .. sourceSlot] = true -- never tried twice (e.g. when the guild bank is full)
             Utils.TransferToGuildBank(sourceBag, sourceSlot)
-            visit.categoryMoves.deposited = visit.categoryMoves.deposited + movedStack
             visit.moves = visit.moves + 1
-            return WaitForMove()
+            move.quantity = movedStack
+            return WaitForMove(move)
         end
         local targetBag, targetSlot, movable = FindTargetSlot(targetBags, movedItemId, movedStack)
         if not targetBag then
@@ -470,13 +494,14 @@ RunNextMove = function()
             return RunNextMove()
         end
         Utils.MoveItem(sourceBag, sourceSlot, targetBag, targetSlot, movable)
-        local key = (sourceBag == BAG_BACKPACK) and "deposited" or "withdrawn"
-        visit.categoryMoves[key] = visit.categoryMoves[key] + movable
-        if movable < movedStack then visit.skipped[sourceBag .. ":" .. sourceSlot] = nil end
         visit.moves = visit.moves + 1
-        return WaitForMove()
+        move.quantity = movable
+        return WaitForMove(move)
     end
 
+    local move = { sourceBag = BAG_BACKPACK, sourceSlot = slotIndex, originalStack = stack, itemId = itemId, place = visit.name,
+                   link = GetItemLink(BAG_BACKPACK, slotIndex, LINK_STYLE_BRACKETS), messageId = SI_ULTRAASSISTANT_BANKING_CHAT_DEPOSITED,
+                   isRule = true }
     if visit.location == Banking.LOCATION_GUILD then
         if quantity < stack then
             -- guild banks only take whole stacks: split the wanted amount off first
@@ -486,10 +511,11 @@ RunNextMove = function()
                 return FinishVisit()
             end
             Utils.MoveItem(BAG_BACKPACK, slotIndex, BAG_BACKPACK, emptySlot, quantity)
+            move.messageId, move.isRule = nil, false -- only split off; the deposit itself comes next
         else
             Utils.TransferToGuildBank(BAG_BACKPACK, slotIndex)
-            visit.moved[itemId] = (visit.moved[itemId] or 0) + quantity
         end
+        move.quantity = quantity
     else
         local targetBag, targetSlot, movable = FindTargetSlot(visit.targetBags, itemId, quantity)
         if not targetBag then
@@ -497,15 +523,15 @@ RunNextMove = function()
             return FinishVisit()
         end
         Utils.MoveItem(BAG_BACKPACK, slotIndex, targetBag, targetSlot, movable)
-        visit.moved[itemId] = (visit.moved[itemId] or 0) + movable
+        move.quantity = movable
     end
     visit.moves = visit.moves + 1
-    WaitForMove()
+    WaitForMove(move)
 end
 
 local function StartVisit(location, countBags, targetBags, name, guildId)
     visit = { location = location, countBags = countBags, targetBags = targetBags, name = name, guildId = guildId,
-              moves = 0, startCounts = {}, moved = {}, skipped = {}, categoryMoves = { deposited = 0, withdrawn = 0 } }
+              moves = 0, transferred = 0, failed = 0, startCounts = {}, moved = {}, skipped = {} }
     RunNextMove()
 end
 
@@ -578,8 +604,8 @@ local function OnGuildBankReady()
     if ((items.enabled and items.guild) or hasCategoryWork) and DoesPlayerHaveGuildPermission(guildId, GUILD_PERMISSION_BANK_DEPOSIT) then
         StartVisit(Banking.LOCATION_GUILD, { BAG_GUILDBANK }, { BAG_GUILDBANK }, zo_strformat(GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_GUILD), GetGuildName(guildId)), guildId)
     else
-        visit = { location = Banking.LOCATION_GUILD, guildId = guildId, moves = 0, startCounts = {}, moved = {}, skipped = {},
-                  categoryMoves = { deposited = 0, withdrawn = 0 }, isFinished = true }
+        visit = { location = Banking.LOCATION_GUILD, guildId = guildId, moves = 0, transferred = 0, failed = 0,
+                  startCounts = {}, moved = {}, skipped = {}, isFinished = true }
     end
 end
 

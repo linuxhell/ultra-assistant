@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.0
+- **Faster banking:** after each move the bags are checked every 50 ms and the next move starts as soon as the item
+  has left its slot (before: waited for the game's update event plus 100 ms, up to 2 s). A move that does not happen
+  within 3 s is skipped and reported.
+- **Chat:** every item moved is shown with its icon ("Deposited 20x [item] into Bank.", "Withdrew ... from ..."),
+  then "All items have been transferred." at the end (or how many could not be). Bank, house storage, furnishing
+  vault and guild banks.
+
 ## 2.5.0
 - **Stolen Wondrous Nowhere Keys** are laundered at fences (new kind in *Stolen items & fence*, on by default).
   They can only be kept or laundered: never marked as junk, sold or destroyed. The other Nowhere key and the

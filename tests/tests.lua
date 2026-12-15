@@ -647,7 +647,8 @@ do
     check(bank == 100, "bank filled up to the amount: " .. bank)
     check(T.bags[BAG_BANK][5].stack == 100, "existing bank stack filled first")
     check(UA.Utils.CountItemId(BAG_BACKPACK, 700) == 30, "the rest stays in the backpack")
-    check(T.ChatContains("Deposited 90x ore into Bank."), "deposit message")
+    check(T.ChatContains("Deposited 70x ore into Bank.") and T.ChatContains("Deposited 20x ore into Bank."), "one line per item moved")
+    check(T.ChatContains("All items have been transferred."), "final message")
     T.Fire(EVENT_CLOSE_BANK)
 
     -- house storage: only into the chest that is open
@@ -1134,7 +1135,8 @@ do
     check(T.bags[BAG_BACKPACK][3] ~= nil, "stolen items never deposited")
     check(UA.Utils.CountItemId(BAG_BACKPACK, 1104) == 12, "potions withdrawn")
     check(T.bags[BAG_BACKPACK][4] ~= nil and T.bags[BAG_BANK][11] ~= nil, "house moves not done at the bank")
-    check(T.ChatContains("Deposited 50 item(s) by category") and T.ChatContains("Withdrew 12 item(s) by category"), "category summary")
+    check(T.ChatContains("Deposited 50x ingot into Bank.") and T.ChatContains("Withdrew 12x potion from Bank.")
+            and T.ChatContains("All items have been transferred."), "each item and the final message")
     check(#T.CallsOf("StackBag") == 3, "bank and backpack stacked afterwards")
     T.Fire(EVENT_CLOSE_BANK)
 
