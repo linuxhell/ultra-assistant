@@ -664,6 +664,18 @@ function Banking.DestroyBackpackExcess(itemId, maxQuantity)
     end
 end
 
+-- What deconstructing and refining at a crafting station gives: counts like loot for "destroy above the amount"
+-- (crafted items, e.g. for writs, are still never destroyed)
+local DECONSTRUCTION_RESULT_CATEGORIES = {
+    blacksmithing = true, clothing = true, woodworking = true, jewelry = true, enchanting = true,
+    styleMaterials = true, traitItems = true, furnishingMaterials = true,
+}
+
+local function IsDeconstructionResult(bagId, slotIndex)
+    return GetInteractionType() == INTERACTION_CRAFT
+            and DECONSTRUCTION_RESULT_CATEGORIES[CATEGORY_BY_ITEM_TYPE[GetItemType(bagId, slotIndex)]] == true
+end
+
 local function OnBackpackSlotChanged(_, bagId, slotIndex, _, _, _, stackCountChange)
     local pending = pendingSplits[slotIndex]
     if pending then
@@ -674,7 +686,8 @@ local function OnBackpackSlotChanged(_, bagId, slotIndex, _, _, _, stackCountCha
         end
         return
     end
-    if stackCountChange <= 0 or visit or UA.Junk.IsItemFromExcludedSource() then return end
+    if stackCountChange <= 0 or visit then return end
+    if UA.Junk.IsItemFromExcludedSource() and not IsDeconstructionResult(bagId, slotIndex) then return end
     -- only up to what just came in: items you took out of a bank yourself (or an add-on did, e.g. for crafting
     -- writs) stay, even when the total is above the amount
     local itemId = GetItemId(bagId, slotIndex)

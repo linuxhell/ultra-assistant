@@ -1537,4 +1537,37 @@ do
     junk.destroy.enabled = false
 end
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Destroy above the amount: deconstruction results at a crafting station count like loot, crafted items do not
+
+do
+    reset()
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    UA.Banking.UpdateEventRegistrations()
+    T.Put(BAG_BANK, 0, { itemId = 1601, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 200, maxStack = 200 })
+    T.Put(BAG_BACKPACK, 1, { itemId = 1601, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 1, maxStack = 200 })
+    UA.Banking.SetRule(1601, { link = "quartz", location = "bank", amount = 200, destroyExcess = true })
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1601) == 0, "excess removed when saving")
+    T.interaction = INTERACTION_CRAFT
+    newItem(2, { itemId = 1601, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 1, maxStack = 200 })
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1601) == 0, "armor trait from deconstructing: destroyed without saving the rule again")
+    for _, entry in ipairs({ { 1602, ITEMTYPE_WEAPON_TRAIT }, { 1603, ITEMTYPE_JEWELRY_RAW_TRAIT }, { 1604, ITEMTYPE_STYLE_MATERIAL },
+                             { 1605, ITEMTYPE_BLACKSMITHING_MATERIAL }, { 1606, ITEMTYPE_ENCHANTING_RUNE_ASPECT } }) do
+        T.Put(BAG_BANK, entry[1] - 1500, { itemId = entry[1], link = "x", itemType = entry[2], stack = 10, maxStack = 200 })
+        UA.settings.Banking.items.rules[entry[1]] = { link = "x", location = "bank", amount = 10, destroyExcess = true }
+        newItem(entry[1] - 1590, { itemId = entry[1], link = "x", itemType = entry[2], stack = 2, maxStack = 200 })
+        T.RunUpdates()
+        check(UA.Utils.CountItemId(BAG_BACKPACK, entry[1]) == 0, "deconstruction result destroyed above the amount: item type " .. entry[2])
+    end
+    -- a crafted item (e.g. a writ potion) is kept
+    T.Put(BAG_BANK, 50, { itemId = 1607, link = "potion", itemType = ITEMTYPE_POTION, stack = 10, maxStack = 100 })
+    UA.settings.Banking.items.rules[1607] = { link = "potion", location = "bank", amount = 10, destroyExcess = true }
+    newItem(30, { itemId = 1607, link = "potion", itemType = ITEMTYPE_POTION, stack = 4, maxStack = 100 })
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1607) == 4, "crafted potion kept")
+    T.interaction = INTERACTION_NONE
+end
+
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

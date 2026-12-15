@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.3
+- Fixed: banking rules with *Destroy backpack items above this amount* did nothing for items you got at a crafting
+  station (trait stones, materials, style materials, runes from deconstructing or refining, also by Ultra Assistant's
+  own deconstruction), so the rule had to be saved again each time. These now count like loot. Items you craft
+  (e.g. for writs) are still never destroyed.
+
 ## 2.6.2
 - Fixed: *Destroy cheap junk* only worked for brand-new items marked by the junk rules. Now every junk item in the
   backpack worth at most the chosen gold (whole stack, as the inventory shows it) is destroyed — also permanent junk,
