@@ -73,6 +73,8 @@ local strings = {
     SI_ULTRAASSISTANT_JUNK_RULES_DESCRIPTION = "Rules for new items that are not stolen. Items you take from the bank, the mail or a guild store, items you buy and items you craft are left alone.",
     SI_ULTRAASSISTANT_JUNK_RULES_TRASH = "Trash",
     SI_ULTRAASSISTANT_JUNK_RULES_TREASURES = "Treasures",
+    SI_ULTRAASSISTANT_JUNK_RULES_LURES = "Fishing bait",
+    SI_ULTRAASSISTANT_JUNK_RULES_LURES_TOOLTIP = "All fishing bait (worms, guts, insects, ...) is marked as junk and sold.",
     SI_ULTRAASSISTANT_JUNK_RULES_WEAPONS_NO_TRAIT = "Weapons without a trait, up to quality",
     SI_ULTRAASSISTANT_JUNK_RULES_WEAPONS_TRAIT = "Weapons with a trait, up to quality",
     SI_ULTRAASSISTANT_JUNK_RULES_ARMOR_NO_TRAIT = "Armor without a trait, up to quality",
@@ -409,6 +411,7 @@ local strings = {
     SI_ULTRAASSISTANT_BANKING_CAT_SIEGE = "Siege weapons and siege repair kits",
     SI_ULTRAASSISTANT_BANKING_CAT_SOUL_GEMS = "Soul gems",
     SI_ULTRAASSISTANT_BANKING_CAT_TOOLS = "Tools, repair kits and lockpicks",
+    SI_ULTRAASSISTANT_BANKING_CAT_LURES = "Fishing bait",
 
     -- Consume
     SI_ULTRAASSISTANT_CONSUME_MENU = "Food, potions & poisons",

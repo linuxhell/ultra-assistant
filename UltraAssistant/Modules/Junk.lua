@@ -14,6 +14,7 @@ local Junk = UA:RegisterModule({
             enabled = true,
             trash = true,
             treasures = false,
+            lures = false,
             sellToMerchant = true,
             gear = { weapons = ItemKinds.NewGrid(), armor = ItemKinds.NewGrid(), jewelry = ItemKinds.NewGrid() },
             ornate = false,
@@ -74,6 +75,7 @@ end
 local function IsJunkByRules(item, rules)
     if item.itemType == ITEMTYPE_TRASH then return rules.trash end
     if item.itemType == ITEMTYPE_TREASURE then return rules.treasures end
+    if item.itemType == ITEMTYPE_LURE then return rules.lures end
     if item.gearType then return Junk.MatchesGearRules(item, rules, rules) end
     if IS_GLYPH[item.itemType] then return IsUpToQuality(item.quality, rules.glyphs) end
     return rules.sellToMerchant and item.isSellToMerchant
@@ -457,6 +459,7 @@ function Junk:BuildMenu(controls)
     Add(Menu.Description(SI_ULTRAASSISTANT_JUNK_RULES_DESCRIPTION))
     Add(rules.Checkbox(nil, "trash", SI_ULTRAASSISTANT_JUNK_RULES_TRASH, nil, rulesOff))
     Add(rules.Checkbox(nil, "treasures", SI_ULTRAASSISTANT_JUNK_RULES_TREASURES, nil, rulesOff))
+    Add(rules.Checkbox(nil, "lures", SI_ULTRAASSISTANT_JUNK_RULES_LURES, SI_ULTRAASSISTANT_JUNK_RULES_LURES_TOOLTIP, rulesOff))
     Add(rules.Checkbox(nil, "sellToMerchant", SI_ULTRAASSISTANT_JUNK_RULES_SELL_TO_MERCHANT, SI_ULTRAASSISTANT_JUNK_RULES_SELL_TO_MERCHANT_TOOLTIP, rulesOff))
     Add(rules.QualityDropdown(nil, "glyphs", SI_ULTRAASSISTANT_JUNK_RULES_GLYPHS, nil, rulesOff))
 

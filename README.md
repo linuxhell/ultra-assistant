@@ -19,7 +19,7 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 
 ### Junk
 - **Quality × trait grid** for weapons, armor and jewelry: for every quality (normal to legendary) choose *Keep*, *Without trait*, *With trait* or *With or without trait*, plus a **maximum value** slider.
-- Trash, treasures, items the game marks as "sell to a merchant", glyphs by quality, ornate and intricate items.
+- Trash, treasures, fishing bait, items the game marks as "sell to a merchant", glyphs by quality, ornate and intricate items.
 - **Exceptions:** set items, items with a trait you can still research, set pieces you have not collected yet.
   Crafted items, locked items and items protected by FCO ItemSaver are never touched.
   Items taken from the bank, the mail or a guild store, and items you buy, are left alone.
@@ -37,7 +37,7 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 
 ### Banking
 - **Item rules from the right-click menu:** right-click an item > *Ultra Assistant* > *Banking rule*. Choose where to keep it — bank (the default), house storage (any chest) or one chest by its name, the furnishing vault (furnishings, ESO Plus), or one of your guild banks — how many, and tick *Destroy backpack items above this amount* if you want.
-- **Categories:** 32 categories (crafting materials of every craft, style materials, trait stones, known / unknown recipes, motifs, style pages and scribing items, master and holiday writs, glyphs, potions, food, treasure maps, survey reports, fragments, intricate, ornate, furnishings, siege, soul gems, tools). For each one: *bank deposit / withdraw*, *house storage deposit / withdraw*, or *guild bank deposit* into the guild you choose; furnishings also *furnishing vault deposit / withdraw*.
+- **Categories:** 32 categories (crafting materials of every craft, style materials, trait stones, known / unknown recipes, motifs, style pages and scribing items, master and holiday writs, glyphs, potions, food, treasure maps, survey reports, fragments, intricate, ornate, furnishings, siege, soul gems, tools, fishing bait). For each one: *bank deposit / withdraw*, *house storage deposit / withdraw*, or *guild bank deposit* into the guild you choose; furnishings also *furnishing vault deposit / withdraw*.
 - Existing stacks are filled first; junk, stolen items and items protected by FCO ItemSaver stay in the backpack; bound items never go to a guild bank. The bank and the backpack are stacked afterwards.
 - **Destroy above the amount:** whenever you have more than a rule's amount (counted in your backpack, bank and the rule's storage), the part above it is destroyed from your backpack automatically: everything above it when you save the rule, and later what you loot above it. Items taken out of a bank — by you or by an add-on such as Lazy Writ Crafter — are never destroyed; nothing is taken out of a bank; locked and protected items are kept.
 - **Currencies:** keeps your gold, Alliance Points, Tel Var Stones and writ vouchers between a minimum and a maximum.

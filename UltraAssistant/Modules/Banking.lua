@@ -83,6 +83,7 @@ MapCategory("furnishings", ITEMTYPE_FURNISHING)
 MapCategory("siege", ITEMTYPE_SIEGE, ITEMTYPE_AVA_REPAIR)
 MapCategory("soulGems", ITEMTYPE_SOUL_GEM)
 MapCategory("tools", ITEMTYPE_TOOL, ITEMTYPE_LOCKPICK)
+MapCategory("lures", ITEMTYPE_LURE)
 
 Banking.CATEGORIES = {
     { "blacksmithing", SI_ULTRAASSISTANT_BANKING_CAT_BLACKSMITHING }, { "clothing", SI_ULTRAASSISTANT_BANKING_CAT_CLOTHING },
@@ -100,7 +101,7 @@ Banking.CATEGORIES = {
     { "fragments", SI_ULTRAASSISTANT_BANKING_CAT_FRAGMENTS }, { "intricate", SI_ULTRAASSISTANT_BANKING_CAT_INTRICATE },
     { "ornate", SI_ULTRAASSISTANT_BANKING_CAT_ORNATE }, { "furnishings", SI_ULTRAASSISTANT_BANKING_CAT_FURNISHINGS },
     { "siege", SI_ULTRAASSISTANT_BANKING_CAT_SIEGE }, { "soulGems", SI_ULTRAASSISTANT_BANKING_CAT_SOUL_GEMS },
-    { "tools", SI_ULTRAASSISTANT_BANKING_CAT_TOOLS },
+    { "tools", SI_ULTRAASSISTANT_BANKING_CAT_TOOLS }, { "lures", SI_ULTRAASSISTANT_BANKING_CAT_LURES },
 }
 local LEARN_CATEGORY = { recipes = "recipes", furnishingPlans = "recipes", motifs = "motifs", stylePages = "stylePages",
                          scripts = "scribing", grimoires = "scribing" }

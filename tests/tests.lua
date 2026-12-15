@@ -1467,4 +1467,28 @@ do
     check(dropdown and #dropdown.choicesValues == 2 and dropdown.choicesValues[2] == "launder", "menu offers keep / launder only")
 end
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Fishing bait: junk rule and banking category
+
+do
+    reset()
+    local settings = UA.Utils.DeepCopy(UA.Settings.defaults.Junk)
+    local stolen = UA.Utils.DeepCopy(UA.Settings.defaults.Stolen)
+    local bait = { itemId = 42870, kind = "lures", itemType = ITEMTYPE_LURE, quality = 1, sellValue = 1 }
+    check(UA.Junk.Evaluate(bait, settings, stolen) == nil, "bait kept by default")
+    settings.rules.lures = true
+    check(UA.Junk.Evaluate(bait, settings, stolen) == "junk", "bait marked as junk when chosen")
+    check(UA.Banking.GetCategory({ itemType = ITEMTYPE_LURE }) == "lures", "bait banking category")
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    local categories = UA.settings.Banking.categories
+    categories.enabled, categories.moves.lures = true, "deposit"
+    T.Put(BAG_BACKPACK, 1, { itemId = 42870, link = "guts", itemType = ITEMTYPE_LURE, stack = 30 })
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BANK, 42870) == 30 and T.ChatContains("Deposited 30x guts into Bank."), "bait deposited by category")
+    T.Fire(EVENT_CLOSE_BANK)
+    categories.enabled = false
+    ZO_ClearTable(categories.moves)
+end
+
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

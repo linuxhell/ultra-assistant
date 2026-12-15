@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.1
+- **Fishing bait:** new banking category (bank / house storage / guild bank) and a junk option to mark all bait as
+  junk (off by default). Stolen bait already had its own line in *Stolen items & fence*.
+
 ## 2.6.0
 - **Faster banking:** after each move the bags are checked every 50 ms and the next move starts as soon as the item
   has left its slot (before: waited for the game's update event plus 100 ms, up to 2 s). A move that does not happen

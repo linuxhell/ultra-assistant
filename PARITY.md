@@ -22,7 +22,7 @@ Since version 2.2.0 every Personal Assistant feature on this list is in Ultra As
 ## Junk (items that are not stolen)
 | Feature | Status |
 |---|---|
-| Trash, treasures, "sell to a merchant" items | ✅ 2.2 |
+| Trash, treasures, fishing bait, "sell to a merchant" items | ✅ 2.2 |
 | Weapons / armor / jewelry by quality | ✅ 2.0 |
 | **Quality × trait grid:** for every quality *keep / without trait / with trait / with or without trait* | ➕ 2.2 |
 | **Maximum value** per weapons / armor / jewelry grid (slider) | ➕ 2.2 |
@@ -63,7 +63,7 @@ Since version 2.2.0 every Personal Assistant feature on this list is in Ultra As
 | Destroy backpack items above a rule's amount, automatically | ➕ 2.1 / 2.4.2 |
 | Currencies: gold, Alliance Points, Tel Var, writ vouchers (min / max) | ✅ 2.1 |
 | Fill existing stacks first, exclude junk and stolen items, respect FCO ItemSaver | ✅ 2.1 / 2.2 |
-| 32 categories: crafting materials of every craft, style materials, trait stones, furnishing materials, recipes / motifs / style pages / scribing (known and unknown), master writs, holiday writs, glyphs, potions, food, treasure maps, survey reports, fragments, intricate, ornate, furnishings, siege, soul gems, tools | ✅ 2.2 |
+| 33 categories: crafting materials of every craft, style materials, trait stones, furnishing materials, recipes / motifs / style pages / scribing (known and unknown), master writs, holiday writs, glyphs, potions, food, treasure maps, survey reports, fragments, intricate, ornate, furnishings, siege, soul gems, tools, fishing bait | ✅ 2.2 |
 | Per category: deposit / withdraw at the bank | ✅ 2.2 |
 | Per category: deposit / withdraw at **house storage** | ➕ 2.2 |
 | Per category: deposit at a **guild bank** you choose (bound items stay) | ➕ 2.2 |
