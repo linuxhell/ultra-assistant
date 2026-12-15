@@ -36,10 +36,10 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 - The junk exceptions and the quest protections apply to stolen items as well.
 
 ### Banking
-- **Item rules from the right-click menu:** right-click an item > *Ultra Assistant* > *Banking rule*. Choose where to keep it — bank (the default), house storage (any chest) or one chest by its name, the furnishing vault (furnishings, ESO Plus), or one of your guild banks — how many, and tick *Destroy looted items above this amount* if you want.
+- **Item rules from the right-click menu:** right-click an item > *Ultra Assistant* > *Banking rule*. Choose where to keep it — bank (the default), house storage (any chest) or one chest by its name, the furnishing vault (furnishings, ESO Plus), or one of your guild banks — how many, and tick *Destroy backpack items above this amount* if you want.
 - **Categories:** 32 categories (crafting materials of every craft, style materials, trait stones, known / unknown recipes, motifs, style pages and scribing items, master and holiday writs, glyphs, potions, food, treasure maps, survey reports, fragments, intricate, ornate, furnishings, siege, soul gems, tools). For each one: *bank deposit / withdraw*, *house storage deposit / withdraw*, or *guild bank deposit* into the guild you choose; furnishings also *furnishing vault deposit / withdraw*.
 - Existing stacks are filled first; junk, stolen items and items protected by FCO ItemSaver stay in the backpack; bound items never go to a guild bank. The bank and the backpack are stacked afterwards.
-- **Destroy above the amount:** when looting gets you above a rule's amount (counted in your backpack, bank and the rule's storage), only the looted part above it is destroyed right away.
+- **Destroy above the amount:** whenever you have more than a rule's amount (counted in your backpack, bank and the rule's storage), the part above it is destroyed from your backpack automatically — when you save the rule, when you get more, after leaving a bank and after logging in. Nothing is taken out of a bank; locked and protected items are kept.
 - **Currencies:** keeps your gold, Alliance Points, Tel Var Stones and writ vouchers between a minimum and a maximum.
 
 ### Loot

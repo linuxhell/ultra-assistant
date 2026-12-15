@@ -159,7 +159,7 @@ local strings = {
     -- Banking
     SI_ULTRAASSISTANT_BANKING_MENU = "Banking",
     SI_ULTRAASSISTANT_BANKING_HEADER_RULES = "Item rules",
-    SI_ULTRAASSISTANT_BANKING_RULES_DESCRIPTION = "Right-click an item > Ultra Assistant > Banking rule: choose where to keep it (bank, house storage or one chest of it, the furnishing vault for furnishings, or a guild bank), how many, and whether looted items above that amount are destroyed. /ua bank shows all rules.",
+    SI_ULTRAASSISTANT_BANKING_RULES_DESCRIPTION = "Right-click an item > Ultra Assistant > Banking rule: choose where to keep it (bank, house storage or one chest of it, the furnishing vault for furnishings, or a guild bank), how many, and whether backpack items above that amount are destroyed. /ua bank shows all rules.",
     SI_ULTRAASSISTANT_BANKING_RULES_ENABLED = "Deposit items by their rules",
     SI_ULTRAASSISTANT_BANKING_RULES_BANK = "At the bank",
     SI_ULTRAASSISTANT_BANKING_RULES_HOUSE = "Into house storage",
@@ -170,8 +170,8 @@ local strings = {
     SI_ULTRAASSISTANT_BANKING_RULES_CLEAR = "Delete all rules",
     SI_ULTRAASSISTANT_BANKING_RULES_CLEAR_WARNING = "Deletes the banking rules of every item.",
     SI_ULTRAASSISTANT_BANKING_HEADER_DESTROY = "Destroy above the amount",
-    SI_ULTRAASSISTANT_BANKING_DESTROY_DESCRIPTION = "For items whose rule has \"Destroy looted items above this amount\" ticked: when looting gets you above the rule's amount (counted in your backpack, your bank and the rule's storage), only the part above it is destroyed right away. Items you take from a bank, the mail or a store are never destroyed.",
-    SI_ULTRAASSISTANT_BANKING_DESTROY_ENABLED = "Destroy looted items above the amount",
+    SI_ULTRAASSISTANT_BANKING_DESTROY_DESCRIPTION = "For items whose rule has \"Destroy backpack items above this amount\" ticked: whenever you have more than the rule's amount (counted in your backpack, your bank and the rule's storage), the part above it is destroyed from your backpack right away: when you save the rule, when you get more, after leaving a bank and after logging in. Nothing is taken from a bank; locked and protected items are kept.",
+    SI_ULTRAASSISTANT_BANKING_DESTROY_ENABLED = "Destroy backpack items above the amount",
     SI_ULTRAASSISTANT_BANKING_HEADER_CURRENCIES = "Currencies",
     SI_ULTRAASSISTANT_BANKING_CURRENCIES_DESCRIPTION = "At the bank, deposits what you carry above the maximum and withdraws up to the minimum.",
     SI_ULTRAASSISTANT_BANKING_CURRENCIES_ENABLED = "Balance currencies at the bank",
@@ -208,12 +208,8 @@ local strings = {
     SI_ULTRAASSISTANT_DIALOG_TITLE = "Banking rule",
     SI_ULTRAASSISTANT_DIALOG_LOCATION = "Keep it in",
     SI_ULTRAASSISTANT_DIALOG_AMOUNT = "Amount to keep",
-    SI_ULTRAASSISTANT_DIALOG_DESTROY = "Destroy looted items above this amount",
-    SI_ULTRAASSISTANT_DIALOG_HINT = "The amount counts what you have in your backpack, your bank and the chosen storage. Newly looted items above it are destroyed right away; for what is already in your backpack you are asked when you save.",
-    SI_ULTRAASSISTANT_DIALOG_EXCESS_TITLE = "Above the amount",
-    SI_ULTRAASSISTANT_DIALOG_EXCESS_TEXT = "<<1>>x <<2>> in your backpack are above the amount of <<3>>. Destroy them now?",
-    SI_ULTRAASSISTANT_DIALOG_EXCESS_DESTROY = "Destroy",
-    SI_ULTRAASSISTANT_DIALOG_EXCESS_KEEP = "Keep",
+    SI_ULTRAASSISTANT_DIALOG_DESTROY = "Destroy backpack items above this amount",
+    SI_ULTRAASSISTANT_DIALOG_HINT = "The amount counts what you have in your backpack, your bank and the chosen storage. What you have above it is destroyed from your backpack right away, also when you save.",
     SI_ULTRAASSISTANT_DIALOG_SAVE = "Save",
 
     -- Loot
@@ -542,7 +538,7 @@ local strings = {
     SI_ULTRAASSISTANT_RULES_EMPTY = "Nothing here yet. Right-click an item > Ultra Assistant to add one.",
     SI_ULTRAASSISTANT_RULES_COUNT = "Entries: <<1>>",
     SI_ULTRAASSISTANT_RULES_BANKING_INFO = "Keep <<1>> in <<2>>",
-    SI_ULTRAASSISTANT_RULES_BANKING_DESTROY = ", destroy looted items above that",
+    SI_ULTRAASSISTANT_RULES_BANKING_DESTROY = ", destroy backpack items above that",
     SI_ULTRAASSISTANT_RULES_JUNK_INFO = "Always marked as junk",
     SI_ULTRAASSISTANT_RULES_SHOPPING_INFO = "Keep <<1>> in the backpack (bought at merchants)",
 

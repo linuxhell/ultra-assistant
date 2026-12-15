@@ -1225,7 +1225,7 @@ do
         return table.concat(result, ",")
     end
     check(names() == "Apple,Zinc", "banking rules sorted by name: " .. names())
-    check(list.data[2].data.info == "Keep 200 in Bank, destroy looted items above that", "rule shown: " .. list.data[2].data.info)
+    check(list.data[2].data.info == "Keep 200 in Bank, destroy backpack items above that", "rule shown: " .. list.data[2].data.info)
     check(window:GetNamedChild("TabBanking").enabled == false and window:GetNamedChild("TabJunk").enabled == true, "open tab shown pressed")
     check(window:GetNamedChild("Count").text == "Entries: 2" and window:GetNamedChild("Empty").hidden, "count")
 
@@ -1362,7 +1362,7 @@ do
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- Saving a rule when there is already more than the amount: offer to destroy the backpack part
+-- Above a rule's amount: the backpack part is destroyed automatically (when saving, after the bank, after login)
 
 do
     reset()
@@ -1376,30 +1376,49 @@ do
     local dialog = T.openDialog.dialog
     dialog:GetNamedChild("AmountEdit"):SetText("200")
     T.openDialog.info.buttons[1].callback(dialog)
-    check(T.openDialog.name == "ULTRAASSISTANT_DESTROY_EXCESS" and T.openDialog.textParams.mainTextParams[1] == 42,
-            "asked to destroy the 42 above the amount (locked ones not counted)")
-    T.dialogs.ULTRAASSISTANT_DESTROY_EXCESS.buttons[1].callback({ data = T.openDialog.data })
     T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1401) == 5 and UA.Utils.CountItemId(BAG_BANK, 1401) == 200, "backpack excess destroyed, bank and locked kept")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1401) == 5 and UA.Utils.CountItemId(BAG_BANK, 1401) == 200,
+            "saving the rule: backpack bananas above 200 destroyed, no question; bank and locked kept")
 
     -- only part of a stack above the amount: split off and destroyed
     reset()
     ZO_ClearTable(UA.settings.Banking.items.rules)
     T.Put(BAG_BANK, 0, { itemId = 1402, link = "apple", stack = 190, maxStack = 200 })
     T.Put(BAG_BACKPACK, 1, { itemId = 1402, link = "apple", stack = 25, maxStack = 200 })
-    UA.settings.Banking.items.rules[1402] = { link = "apple", location = "bank", amount = 200, destroyExcess = true }
-    check(UA.Banking.GetBackpackExcess(1402) == 15, "15 above the amount")
-    UA.Banking.DestroyBackpackExcess(1402)
+    UA.Banking.SetRule(1402, { link = "apple", location = "bank", amount = 200, destroyExcess = true })
     T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "only the 15 above it destroyed: " .. UA.Utils.CountItemId(BAG_BACKPACK, 1402))
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "only the 15 above the amount destroyed: " .. UA.Utils.CountItemId(BAG_BACKPACK, 1402))
 
-    -- without the destroy box nothing is asked
-    T.openDialog = nil
-    UA.ItemRuleDialog.OnInitialized(T.NewControl("UltraAssistantItemRuleDialog"))
-    UA.ItemRuleDialog.ShowForRule(1402)
-    T.openDialog.dialog:GetNamedChild("Destroy").checked = false
-    T.openDialog.info.buttons[1].callback(T.openDialog.dialog)
-    check(T.openDialog.name == "ULTRAASSISTANT_ITEM_RULE", "no question without the destroy box")
+    -- getting more: everything above goes, also when it was already above before
+    newItem(5, { itemId = 1402, link = "apple", stack = 4, maxStack = 200 })
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "new apples above the amount destroyed")
+
+    -- after leaving the bank (items taken out are only destroyed then, not while it is open)
+    UA.settings.Banking.items.bank = false -- no deposits at this visit
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.RunUpdates()
+    T.Put(BAG_BACKPACK, 6, { itemId = 1402, link = "apple", stack = 7, maxStack = 200 })
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 17, "nothing destroyed while the bank is open")
+    T.Fire(EVENT_CLOSE_BANK)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "destroyed after leaving the bank")
+
+    -- after logging in
+    T.Put(BAG_BACKPACK, 7, { itemId = 1402, link = "apple", stack = 3, maxStack = 200 })
+    UA.Banking.UpdateEventRegistrations()
+    T.Fire(EVENT_PLAYER_ACTIVATED)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "destroyed after logging in")
+
+    -- without the destroy box (or with the setting off) nothing is destroyed
+    UA.Banking.SetRule(1402, { link = "apple", location = "bank", amount = 100, destroyExcess = false })
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "rule without destroy: kept")
+    UA.settings.Banking.destroyExcess.enabled = false
+    UA.Banking.SetRule(1402, { link = "apple", location = "bank", amount = 100, destroyExcess = true })
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "setting off: kept")
 end
 
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

@@ -59,7 +59,7 @@ Since version 2.2.0 every Personal Assistant feature on this list is in Ultra As
 | Rules set with a right-click on the item | ➕ 2.1 |
 | Bank, house storage **and guild banks** as rule targets | ➕ 2.1 |
 | **One house storage chest** (by its name) and the **furnishing vault** as rule targets | ➕ 2.4 |
-| Destroy looted items above a rule's amount (only the looted excess) | ➕ 2.1 |
+| Destroy backpack items above a rule's amount, automatically | ➕ 2.1 / 2.4.2 |
 | Currencies: gold, Alliance Points, Tel Var, writ vouchers (min / max) | ✅ 2.1 |
 | Fill existing stacks first, exclude junk and stolen items, respect FCO ItemSaver | ✅ 2.1 / 2.2 |
 | 32 categories: crafting materials of every craft, style materials, trait stones, furnishing materials, recipes / motifs / style pages / scribing (known and unknown), master writs, holiday writs, glyphs, potions, food, treasure maps, survey reports, fragments, intricate, ornate, furnishings, siege, soul gems, tools | ✅ 2.2 |

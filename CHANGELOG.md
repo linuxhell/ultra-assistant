@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.2
+- Banking rules with *Destroy backpack items above this amount*: no more question. Whatever you have above the amount
+  is destroyed from your backpack automatically — when you save the rule, whenever you get more, after leaving a bank
+  and after logging in. Counted in your backpack, your bank and the rule's storage; nothing is taken out of a bank;
+  locked and FCO ItemSaver protected items are kept.
+
 ## 2.4.1
 - Banking rules: when you save a rule with *Destroy looted items above this amount* and you already have more than
   the amount (e.g. the bank holds it all), you are asked whether to destroy the part in your backpack now. Locked and
