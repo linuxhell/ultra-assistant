@@ -51,6 +51,8 @@ do
                 check(type(control.name) == "string" and control.name ~= "", "name " .. where)
             end
             if control.type == "checkbox" or control.type == "slider" or control.type == "dropdown" then
+                -- longer labels are cut off in the settings panel (full width fits about 45 characters)
+                check(#control.name <= 45, "label fits: " .. control.name)
                 local value = control.getFunc()
                 check(value ~= nil, "value " .. where)
                 check(type(value) == type(control.default), "default type " .. where)

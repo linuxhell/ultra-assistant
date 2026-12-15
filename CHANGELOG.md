@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.2.2
+- Settings: shorter names for the inventory icon options (they were cut off); the full list is in their tooltips.
+
 ## 2.2.1
 - Fixed: Lua error when loading (Consume.lua:157). The potion quickslots are now read from the quickslot wheel's own slots.
 
