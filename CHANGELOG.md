@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.3
+- Fixed: items taken out of a bank (by you, or by Lazy Writ Crafter for crafting writs) were destroyed when the total
+  was above a rule's amount. Now only what you loot above the amount is destroyed (and everything above it once, when
+  you save the rule); no more checks after leaving a bank or logging in.
+
 ## 2.4.2
 - Banking rules with *Destroy backpack items above this amount*: no more question. Whatever you have above the amount
   is destroyed from your backpack automatically — when you save the rule, whenever you get more, after leaving a bank

@@ -1394,31 +1394,34 @@ do
     T.RunUpdates()
     check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "new apples above the amount destroyed")
 
-    -- after leaving the bank (items taken out are only destroyed then, not while it is open)
+    -- items taken out of the bank (e.g. by Lazy Writ Crafter) are kept, also when the total is above the amount
     UA.settings.Banking.items.bank = false -- no deposits at this visit
     T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.interaction = INTERACTION_BANK
+    T.bags[BAG_BANK][0].stack = 230 -- 30 above the amount sit in the bank
+    T.Put(BAG_BACKPACK, 6, { itemId = 1402, link = "apple", stack = 20, maxStack = 200 })
+    T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, 6, true, 0, INVENTORY_UPDATE_REASON_DEFAULT, 20)
     T.RunUpdates()
-    T.Put(BAG_BACKPACK, 6, { itemId = 1402, link = "apple", stack = 7, maxStack = 200 })
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 17, "nothing destroyed while the bank is open")
     T.Fire(EVENT_CLOSE_BANK)
+    T.interaction = INTERACTION_NONE
     T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "destroyed after leaving the bank")
-
-    -- after logging in
-    T.Put(BAG_BACKPACK, 7, { itemId = 1402, link = "apple", stack = 3, maxStack = 200 })
     UA.Banking.UpdateEventRegistrations()
     T.Fire(EVENT_PLAYER_ACTIVATED)
     T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "destroyed after logging in")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 30, "withdrawn apples kept (bank open, after closing, after login)")
+    -- looting more: only the looted ones go
+    newItem(8, { itemId = 1402, link = "apple", stack = 4, maxStack = 200 })
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 30, "only the 4 looted ones destroyed, not the withdrawn ones: " .. UA.Utils.CountItemId(BAG_BACKPACK, 1402))
 
     -- without the destroy box (or with the setting off) nothing is destroyed
     UA.Banking.SetRule(1402, { link = "apple", location = "bank", amount = 100, destroyExcess = false })
     T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "rule without destroy: kept")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 30, "rule without destroy: kept")
     UA.settings.Banking.destroyExcess.enabled = false
     UA.Banking.SetRule(1402, { link = "apple", location = "bank", amount = 100, destroyExcess = true })
     T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "setting off: kept")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 30, "setting off: kept")
 end
 
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

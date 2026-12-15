@@ -518,11 +518,6 @@ local function EndVisit()
     visit = nil
 end
 
--- Leaving a bank: end the visit, then destroy what is now above a rule's amount (also items taken out of it)
-local function OnBankClosed()
-    EndVisit()
-    Banking.DestroyAllBackpackExcess()
-end
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Currencies
@@ -609,10 +604,11 @@ function Banking.GetBackpackExcess(itemId)
     return zo_min(excess, destroyable)
 end
 
--- Destroys what is in the backpack above the rule's amount: whole stacks, smallest first; of the last stack only the
--- part above the amount is split off and destroyed. Locked and FCO ItemSaver protected items are kept.
-function Banking.DestroyBackpackExcess(itemId)
-    local remaining = Banking.GetBackpackExcess(itemId)
+-- Destroys what is in the backpack above the rule's amount, at most maxQuantity (nil: all of it): whole stacks,
+-- smallest first; of the last stack only the part needed is split off and destroyed. Locked and FCO ItemSaver
+-- protected items are kept.
+function Banking.DestroyBackpackExcess(itemId, maxQuantity)
+    local remaining = zo_min(Banking.GetBackpackExcess(itemId), maxQuantity or math.huge)
     if remaining <= 0 then return end
     local stacks = {}
     Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
@@ -652,14 +648,10 @@ local function OnBackpackSlotChanged(_, bagId, slotIndex, _, _, _, stackCountCha
         return
     end
     if stackCountChange <= 0 or visit or UA.Junk.IsItemFromExcludedSource() then return end
+    -- only up to what just came in: items you took out of a bank yourself (or an add-on did, e.g. for crafting
+    -- writs) stay, even when the total is above the amount
     local itemId = GetItemId(bagId, slotIndex)
-    if GetRules()[itemId] then Banking.DestroyBackpackExcess(itemId) end
-end
-
--- Every rule: the backpack part above its amount. After logging in and after leaving a bank (where items may have
--- been taken out, and where the stored amounts are now known).
-function Banking.DestroyAllBackpackExcess()
-    for itemId in pairs(GetRules()) do Banking.DestroyBackpackExcess(itemId) end
+    if GetRules()[itemId] then Banking.DestroyBackpackExcess(itemId, stackCountChange) end
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -668,14 +660,10 @@ end
 function Banking.UpdateEventRegistrations()
     local settings = GetSettings()
     Events.Register("BankingOpenBank", EVENT_OPEN_BANK, OnOpenBank)
-    Events.Register("BankingCloseBank", EVENT_CLOSE_BANK, OnBankClosed)
-    Events.SetRegistered(settings.destroyExcess.enabled, "BankingExcessOnLogin", EVENT_PLAYER_ACTIVATED, function()
-        Events.Unregister("BankingExcessOnLogin", EVENT_PLAYER_ACTIVATED)
-        Banking.DestroyAllBackpackExcess()
-    end)
+    Events.Register("BankingCloseBank", EVENT_CLOSE_BANK, EndVisit)
     Events.SetRegistered((settings.items.enabled and settings.items.guild) or settings.categories.enabled,
             "BankingGuildBankReady", EVENT_GUILD_BANK_ITEMS_READY, OnGuildBankReady)
-    Events.Register("BankingCloseGuildBank", EVENT_CLOSE_GUILD_BANK, OnBankClosed)
+    Events.Register("BankingCloseGuildBank", EVENT_CLOSE_GUILD_BANK, EndVisit)
     -- no "is new item" filter: looting onto an existing stack can push the item over its amount too
     Events.SetRegistered(settings.destroyExcess.enabled, "BankingDestroyExcess", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackSlotChanged,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
