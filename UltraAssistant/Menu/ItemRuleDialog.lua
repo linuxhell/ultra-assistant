@@ -28,7 +28,7 @@ end
 
 local function Setup(dialog, data)
     local rule = UA.Banking.GetRule(data.itemId)
-    local _, maxStack = GetSlotStackSize(data.bagId, data.slotIndex)
+    local maxStack = data.maxStack
     local icon = zo_iconFormat(GetItemLinkIcon(data.itemLink), ICON_SIZE, ICON_SIZE)
     Dialog.itemLabel:SetText(icon .. " " .. data.itemLink)
     FillLocations(rule)
@@ -84,10 +84,12 @@ end
 function Dialog.Show(bagId, slotIndex)
     local itemId = GetItemId(bagId, slotIndex)
     if itemId == 0 then return end
-    ZO_Dialogs_ShowDialog(DIALOG_NAME, {
-        bagId = bagId,
-        slotIndex = slotIndex,
-        itemId = itemId,
-        itemLink = GetItemLink(bagId, slotIndex, LINK_STYLE_BRACKETS),
-    })
+    local _, maxStack = GetSlotStackSize(bagId, slotIndex)
+    ZO_Dialogs_ShowDialog(DIALOG_NAME, { itemId = itemId, itemLink = GetItemLink(bagId, slotIndex, LINK_STYLE_BRACKETS), maxStack = maxStack })
+end
+
+-- Edit an existing rule (from the rules window, where the item may not be in a bag)
+function Dialog.ShowForRule(itemId)
+    local rule = UA.Banking.GetRule(itemId)
+    ZO_Dialogs_ShowDialog(DIALOG_NAME, { itemId = itemId, itemLink = rule.link, maxStack = rule.amount })
 end

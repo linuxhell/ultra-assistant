@@ -18,7 +18,7 @@ function StockDialog.Register()
                 requiresTextInput = true,
                 callback = function(dialog)
                     local amount = tonumber(ZO_Dialogs_GetEditBoxText(dialog)) or 0
-                    UA.Repair.SetStock(dialog.data.bagId, dialog.data.slotIndex, amount > 0 and amount or nil)
+                    UA.Repair.SetStockForItem(dialog.data.itemId, dialog.data.itemLink, amount > 0 and amount or nil)
                 end,
             },
             { text = SI_DIALOG_CANCEL },
@@ -26,9 +26,12 @@ function StockDialog.Register()
     })
 end
 
-function StockDialog.Show(bagId, slotIndex)
-    local itemLink = GetItemLink(bagId, slotIndex, LINK_STYLE_BRACKETS)
-    local current = UA.Repair.GetStockAmount(GetItemId(bagId, slotIndex))
-    ZO_Dialogs_ShowDialog(DIALOG_NAME, { bagId = bagId, slotIndex = slotIndex },
+function StockDialog.ShowForItem(itemId, itemLink)
+    local current = UA.Repair.GetStockAmount(itemId)
+    ZO_Dialogs_ShowDialog(DIALOG_NAME, { itemId = itemId, itemLink = itemLink },
             { mainTextParams = { itemLink }, initialEditText = tostring(current or 10) })
+end
+
+function StockDialog.Show(bagId, slotIndex)
+    StockDialog.ShowForItem(GetItemId(bagId, slotIndex), GetItemLink(bagId, slotIndex, LINK_STYLE_BRACKETS))
 end

@@ -1,0 +1,90 @@
+<GuiXml>
+    <Controls>
+        <!-- One row of the rules window: icon, item, what is set, Edit and Remove -->
+        <Control name="UltraAssistantRulesRow" mouseEnabled="true" virtual="true">
+            <Dimensions x="600" y="48"/>
+            <OnInitialized>
+                UltraAssistant.RulesWindow.OnRowInitialized(self)
+            </OnInitialized>
+            <OnMouseEnter>
+                ZO_ScrollList_MouseEnter(self:GetParent():GetParent(), self)
+                UltraAssistant.RulesWindow.OnRowMouseEnter(self)
+            </OnMouseEnter>
+            <OnMouseExit>
+                ZO_ScrollList_MouseExit(self:GetParent():GetParent(), self)
+                UltraAssistant.RulesWindow.OnRowMouseExit(self)
+            </OnMouseExit>
+            <Controls>
+                <Texture name="$(parent)Icon">
+                    <Dimensions x="40" y="40"/>
+                    <Anchor point="LEFT" offsetX="4"/>
+                </Texture>
+                <Button name="$(parent)Remove" inherits="ZO_DefaultButton">
+                    <Dimensions x="110" y="30"/>
+                    <Anchor point="RIGHT" offsetX="-4"/>
+                </Button>
+                <Button name="$(parent)Edit" inherits="ZO_DefaultButton">
+                    <Dimensions x="110" y="30"/>
+                    <Anchor point="RIGHT" relativeTo="$(parent)Remove" relativePoint="LEFT" offsetX="-4"/>
+                </Button>
+                <Label name="$(parent)Name" font="ZoFontGameBold" wrapMode="ELLIPSIS" maxLineCount="1">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Icon" relativePoint="TOPRIGHT" offsetX="10" offsetY="1"/>
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Edit" relativePoint="TOPLEFT" offsetX="-10" offsetY="-6"/>
+                </Label>
+                <Label name="$(parent)Info" font="ZoFontGameSmall" wrapMode="ELLIPSIS" maxLineCount="1"
+                       color="INTERFACE_COLOR_TYPE_TEXT_COLORS:INTERFACE_TEXT_COLOR_DISABLED">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Name" relativePoint="BOTTOMLEFT" offsetY="1"/>
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Name" relativePoint="BOTTOMRIGHT" offsetY="1"/>
+                </Label>
+            </Controls>
+        </Control>
+
+        <!-- The window: /ua rules -->
+        <TopLevelControl name="UltraAssistantRulesWindow" mouseEnabled="true" movable="true" clampedToScreen="true" hidden="true">
+            <Dimensions x="660" y="560"/>
+            <Anchor point="CENTER"/>
+            <OnInitialized>
+                UltraAssistant.RulesWindow.OnInitialized(self)
+            </OnInitialized>
+            <Controls>
+                <Backdrop name="$(parent)Background" inherits="ZO_DefaultBackdrop"/>
+                <Label name="$(parent)Title" font="ZoFontWinH2" modifyTextType="UPPERCASE">
+                    <Anchor point="TOPLEFT" offsetX="20" offsetY="14"/>
+                </Label>
+                <Button name="$(parent)Close" inherits="ZO_CloseButton">
+                    <Anchor point="TOPRIGHT" offsetX="-12" offsetY="12"/>
+                    <OnClicked>
+                        UltraAssistant.RulesWindow.Hide()
+                    </OnClicked>
+                </Button>
+
+                <Button name="$(parent)TabBanking" inherits="ZO_DefaultButton">
+                    <Dimensions x="190" y="30"/>
+                    <Anchor point="TOPLEFT" offsetX="20" offsetY="56"/>
+                </Button>
+                <Button name="$(parent)TabJunk" inherits="ZO_DefaultButton">
+                    <Dimensions x="190" y="30"/>
+                    <Anchor point="LEFT" relativeTo="$(parent)TabBanking" relativePoint="RIGHT" offsetX="10"/>
+                </Button>
+                <Button name="$(parent)TabShopping" inherits="ZO_DefaultButton">
+                    <Dimensions x="190" y="30"/>
+                    <Anchor point="LEFT" relativeTo="$(parent)TabJunk" relativePoint="RIGHT" offsetX="10"/>
+                </Button>
+
+                <Control name="$(parent)List" inherits="ZO_ScrollList">
+                    <Anchor point="TOPLEFT" offsetX="20" offsetY="100"/>
+                    <Anchor point="BOTTOMRIGHT" offsetX="-20" offsetY="-44"/>
+                </Control>
+                <Label name="$(parent)Empty" font="ZoFontGame" horizontalAlignment="CENTER"
+                       color="INTERFACE_COLOR_TYPE_TEXT_COLORS:INTERFACE_TEXT_COLOR_DISABLED">
+                    <Dimensions x="560"/>
+                    <Anchor point="TOP" relativeTo="$(parent)List" offsetY="40"/>
+                </Label>
+                <Label name="$(parent)Count" font="ZoFontGameSmall"
+                       color="INTERFACE_COLOR_TYPE_TEXT_COLORS:INTERFACE_TEXT_COLOR_DISABLED">
+                    <Anchor point="BOTTOMLEFT" offsetX="20" offsetY="-16"/>
+                </Label>
+            </Controls>
+        </TopLevelControl>
+    </Controls>
+</GuiXml>

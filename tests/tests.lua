@@ -402,8 +402,6 @@ do
     T.Fire(EVENT_CLOSE_STORE)
     UA.Repair.SetStock(BAG_BACKPACK, 1, nil)
     check(UA.Repair.GetStockAmount(3001) == nil and T.ChatContains("No longer buying ballista"), "removed from the shopping list")
-    SLASH_COMMANDS["/ua"]("shop")
-    check(T.ChatContains("Keep in stock: 5x stew"), "/ua shop")
 
     -- old "buy repair kits" setting moved
     local old = UA.Utils.DeepCopy(UA.Settings.defaults.Repair)
@@ -810,11 +808,6 @@ do
     reset()
     SLASH_COMMANDS["/ua"]("")
     check(T.openedPanel == T.panel, "/ua opens the settings")
-    SLASH_COMMANDS["/ua"]("junk")
-    check(T.ChatContains("permanent junk list is empty"), "/ua junk")
-    ZO_ClearTable(UA.settings.Banking.items.rules)
-    SLASH_COMMANDS["/ua"]("bank")
-    check(T.ChatContains("no banking rules yet"), "/ua bank")
     SLASH_COMMANDS["/ua"]("something")
     check(T.ChatContains("/ua help"), "help for unknown command")
     check(type(UltraAssistant.Junk.TogglePermanentJunkUnderMouse) == "function" and type(UltraAssistant.Menu.Open) == "function"
@@ -1204,6 +1197,77 @@ do
     UltraAssistant.GoHome()
     local jumps = T.CallsOf("RequestJumpToHouse")
     check(#jumps == 1 and jumps[1][1] == 42 and jumps[1][2] == true, "travel to the primary house")
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Rules window: banking rules, permanent junk, shopping list; edit and remove
+
+do
+    reset()
+    local window = T.Control()
+    window.hidden = true
+    UA.RulesWindow.OnInitialized(window) -- done by the XML in the game
+    local list = window:GetNamedChild("List")
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    T.Item({ itemId = 1201, link = "zinc", name = "Zinc" })
+    T.Item({ itemId = 1202, link = "apple", name = "Apple" })
+    T.Item({ itemId = 1203, link = "rag", name = "Rag" })
+    UA.settings.Banking.items.rules[1201] = { link = "zinc", location = "bank", amount = 200, destroyExcess = true }
+    UA.settings.Banking.items.rules[1202] = { link = "apple", location = "house", amount = 50, destroyExcess = false }
+    UA.settings.Junk.permanent.items[1203] = "rag"
+    UA.settings.Repair.shopping.items[1202] = { link = "apple", amount = 30 }
+
+    SLASH_COMMANDS["/ua"]("rules")
+    check(window.hidden == false and T.uiMode == true, "/ua rules opens the window with the mouse cursor")
+    local function names()
+        local result = {}
+        for _, entry in ipairs(list.data) do result[#result + 1] = entry.data.name end
+        return table.concat(result, ",")
+    end
+    check(names() == "Apple,Zinc", "banking rules sorted by name: " .. names())
+    check(list.data[2].data.info == "Keep 200 in Bank, destroy looted items above that", "rule shown: " .. list.data[2].data.info)
+    check(window:GetNamedChild("TabBanking").enabled == false and window:GetNamedChild("TabJunk").enabled == true, "open tab shown pressed")
+    check(window:GetNamedChild("Count").text == "Entries: 2" and window:GetNamedChild("Empty").hidden, "count")
+
+    -- a row: edit opens the rule dialog for the item (even if it is not in a bag), remove deletes it
+    local row = T.Control()
+    UA.RulesWindow.OnRowInitialized(row)
+    list.setup(row, list.data[2].data)
+    check(row:GetNamedChild("Name").text == "zinc" and row:GetNamedChild("Edit").hidden == false, "row filled")
+    UA.ItemRuleDialog.OnInitialized(T.NewControl("UltraAssistantItemRuleDialog"))
+    row:GetNamedChild("Edit").handlers.OnClicked()
+    check(T.openDialog.name == "ULTRAASSISTANT_ITEM_RULE" and T.openDialog.dialog:GetNamedChild("AmountEdit").text == "200", "edit: rule dialog with the amount")
+    T.openDialog.dialog:GetNamedChild("AmountEdit"):SetText("500")
+    T.openDialog.info.buttons[1].callback(T.openDialog.dialog)
+    check(UA.Banking.GetRule(1201).amount == 500 and list.data[2].data.info:find("Keep 500", 1, true) ~= nil, "amount changed, list refreshed")
+    row:GetNamedChild("Remove").handlers.OnClicked()
+    check(UA.Banking.GetRule(1201) == nil and names() == "Apple", "rule removed, list refreshed")
+
+    -- permanent junk: remove only
+    SLASH_COMMANDS["/ua"]("junk")
+    check(names() == "Rag" and window:GetNamedChild("TabJunk").enabled == false, "/ua junk opens the junk tab")
+    list.setup(row, list.data[1].data)
+    check(row:GetNamedChild("Edit").hidden == true, "no edit for permanent junk")
+    row:GetNamedChild("Remove").handlers.OnClicked()
+    check(UA.settings.Junk.permanent.items[1203] == nil and window:GetNamedChild("Empty").hidden == false, "junk removed, empty text shown")
+
+    -- shopping list: edit the amount
+    window:GetNamedChild("TabShopping").handlers.OnClicked()
+    check(names() == "Apple" and list.data[1].data.info:find("Keep 30", 1, true) ~= nil, "shopping tab")
+    list.setup(row, list.data[1].data)
+    row:GetNamedChild("Edit").handlers.OnClicked()
+    check(T.openDialog.name == "ULTRAASSISTANT_STOCK" and T.openDialog.textParams.initialEditText == "30", "edit: stock dialog with the amount")
+    T.editBoxText = "60"
+    T.dialogs.ULTRAASSISTANT_STOCK.buttons[1].callback({ data = T.openDialog.data })
+    check(UA.Repair.GetStockAmount(1202) == 60 and list.data[1].data.info:find("Keep 60", 1, true) ~= nil, "stock changed, list refreshed")
+
+    -- tooltip and closing
+    UA.RulesWindow.OnRowMouseEnter({ dataEntry = { data = { link = "apple" } } })
+    check(ItemTooltip.link == "apple", "item tooltip")
+    UA.RulesWindow.Toggle()
+    check(window.hidden == true and ItemTooltip.link == nil, "closed")
+    UA.Banking.RemoveRule(1202)
+    check(true, "changes while closed are fine")
 end
 
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

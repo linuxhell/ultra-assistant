@@ -143,6 +143,7 @@ end
 function Banking.SetRule(itemId, rule)
     GetRules()[itemId] = rule
     Utils.PrintAlways(SI_ULTRAASSISTANT_BANKING_CHAT_RULE_SAVED, rule.link, rule.amount, Banking.GetLocationName(rule))
+    UA.FireRulesChanged()
 end
 
 function Banking.RemoveRule(itemId)
@@ -150,11 +151,13 @@ function Banking.RemoveRule(itemId)
     if not rule then return end
     GetRules()[itemId] = nil
     Utils.PrintAlways(SI_ULTRAASSISTANT_BANKING_CHAT_RULE_REMOVED, rule.link)
+    UA.FireRulesChanged()
 end
 
 function Banking.ClearRules()
     ZO_ClearTable(GetRules())
     Utils.PrintAlways(SI_ULTRAASSISTANT_BANKING_CHAT_RULES_CLEARED)
+    UA.FireRulesChanged()
 end
 
 function Banking.GetLocationName(rule)
@@ -180,16 +183,6 @@ function Banking.GetLocationChoices()
         }
     end
     return choices
-end
-
-function Banking.PrintRules()
-    local count = 0
-    for _, rule in pairs(GetRules()) do
-        count = count + 1
-        local textId = rule.destroyExcess and SI_ULTRAASSISTANT_BANKING_CHAT_RULE_ENTRY_DESTROY or SI_ULTRAASSISTANT_BANKING_CHAT_RULE_ENTRY
-        Utils.PrintAlways(textId, rule.link, rule.amount, Banking.GetLocationName(rule))
-    end
-    if count == 0 then Utils.PrintAlways(SI_ULTRAASSISTANT_BANKING_CHAT_NO_RULES) end
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -602,7 +595,7 @@ function Banking:BuildMenu(controls)
         bind.Checkbox("items", "bank", SI_ULTRAASSISTANT_BANKING_RULES_BANK, nil, itemsOff),
         bind.Checkbox("items", "house", SI_ULTRAASSISTANT_BANKING_RULES_HOUSE, nil, itemsOff),
         bind.Checkbox("items", "guild", SI_ULTRAASSISTANT_BANKING_RULES_GUILD, SI_ULTRAASSISTANT_BANKING_RULES_GUILD_TOOLTIP, itemsOff),
-        { type = "button", name = GetString(SI_ULTRAASSISTANT_BANKING_RULES_SHOW), func = Banking.PrintRules, width = "half" },
+        { type = "button", name = GetString(SI_ULTRAASSISTANT_RULES_OPEN), func = function() UA.RulesWindow.Show(UA.RulesWindow.TAB_BANKING) end, width = "half" },
         { type = "button", name = GetString(SI_ULTRAASSISTANT_BANKING_RULES_CLEAR), func = Banking.ClearRules, isDangerous = true,
           warning = GetString(SI_ULTRAASSISTANT_BANKING_RULES_CLEAR_WARNING), width = "half" },
 

@@ -63,6 +63,10 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 - **Poisons:** put back on your weapons after a fight.
 - The game does not let add-ons drink potions or use items during combat.
 
+### Rules window
+- `/ua rules` (or a key) opens a window with three tabs: **banking rules**, **permanent junk** and the **shopping list**.
+- Each entry shows the item (with its tooltip) and what is set. **Edit** changes a banking rule (place, amount, destroy above it) or a shopping amount; **Remove** deletes any entry.
+
 ### General
 - Settings per account and server, or per character (by character ID, so a rename keeps them).
 - Import / export of all settings as text.
@@ -77,9 +81,8 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 
 ## Chat commands
 - `/ua`: open the settings
-- `/ua junk`: show the permanent junk list
-- `/ua bank`: show the banking rules
-- `/ua shop`: show the shopping list
+- `/ua rules`: open the rules window (banking rules, permanent junk, shopping list: edit or remove each entry)
+- `/ua bank`, `/ua junk`, `/ua shop`: open the rules window on that tab
 - `/ua home`: travel to your primary house
 - `/ua help`: list the commands
 

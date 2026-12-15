@@ -6,11 +6,12 @@ local strings = {
     SI_BINDING_NAME_ULTRAASSISTANT_TOGGLE_PERMANENT_JUNK = "Add / remove permanent junk (item under the mouse)",
     SI_BINDING_NAME_ULTRAASSISTANT_TOGGLE_JUNK = "Mark / unmark as junk (item under the mouse)",
     SI_BINDING_NAME_ULTRAASSISTANT_DESTROY_ITEM = "Destroy (item under the mouse)",
+    SI_BINDING_NAME_ULTRAASSISTANT_TOGGLE_RULES = "Open / close the rules window",
     SI_BINDING_NAME_ULTRAASSISTANT_GO_HOME = "Travel to your primary house",
     SI_BINDING_NAME_ULTRAASSISTANT_OPEN_SETTINGS = "Open the settings",
 
     -- Slash command
-    SI_ULTRAASSISTANT_SLASH_HELP = "/ua - settings, /ua junk - permanent junk, /ua bank - banking rules, /ua shop - shopping list, /ua home - primary house, /ua help - this help",
+    SI_ULTRAASSISTANT_SLASH_HELP = "/ua - settings, /ua rules - window with banking rules, permanent junk and shopping list (/ua bank, /ua junk, /ua shop open its tabs), /ua home - primary house, /ua help - this help",
     SI_ULTRAASSISTANT_SLASH_DEBUG_ON = "Debug messages on.",
     SI_ULTRAASSISTANT_SLASH_DEBUG_OFF = "Debug messages off.",
 
@@ -102,7 +103,6 @@ local strings = {
     SI_ULTRAASSISTANT_JUNK_HEADER_PERMANENT = "Permanent junk",
     SI_ULTRAASSISTANT_JUNK_PERMANENT_DESCRIPTION = "Items on this list are always marked as junk. To add or remove an item: right-click it > Ultra Assistant, or point at it and press the key from Controls > Ultra Assistant. /ua junk shows the list.",
     SI_ULTRAASSISTANT_JUNK_PERMANENT_ENABLED = "Use the permanent junk list",
-    SI_ULTRAASSISTANT_JUNK_PERMANENT_SHOW = "Show list in chat",
     SI_ULTRAASSISTANT_JUNK_PERMANENT_CLEAR = "Clear list",
     SI_ULTRAASSISTANT_JUNK_PERMANENT_CLEAR_WARNING = "Removes every item from the permanent junk list.",
     SI_ULTRAASSISTANT_JUNK_HEADER_SELL = "Sell",
@@ -128,8 +128,6 @@ local strings = {
     SI_ULTRAASSISTANT_JUNK_CHAT_FENCE_LIMIT = "The fence's daily limit is reached; some stolen junk was not sold.",
     SI_ULTRAASSISTANT_JUNK_CHAT_PERMANENT_ADDED = "<<1>> is now permanent junk.",
     SI_ULTRAASSISTANT_JUNK_CHAT_PERMANENT_REMOVED = "<<1>> is no longer permanent junk.",
-    SI_ULTRAASSISTANT_JUNK_CHAT_PERMANENT_ENTRY = "Permanent junk: <<1>>",
-    SI_ULTRAASSISTANT_JUNK_CHAT_PERMANENT_EMPTY = "The permanent junk list is empty.",
     SI_ULTRAASSISTANT_JUNK_CHAT_PERMANENT_CLEARED = "The permanent junk list was cleared.",
 
     -- Stolen items
@@ -167,7 +165,6 @@ local strings = {
     SI_ULTRAASSISTANT_BANKING_RULES_HOUSE = "Into house storage",
     SI_ULTRAASSISTANT_BANKING_RULES_GUILD = "Into guild banks",
     SI_ULTRAASSISTANT_BANKING_RULES_GUILD_TOOLTIP = "Only into the guild bank chosen in the rule, and only when you may deposit there.",
-    SI_ULTRAASSISTANT_BANKING_RULES_SHOW = "Show rules in chat",
     SI_ULTRAASSISTANT_BANKING_RULES_CLEAR = "Delete all rules",
     SI_ULTRAASSISTANT_BANKING_RULES_CLEAR_WARNING = "Deletes the banking rules of every item.",
     SI_ULTRAASSISTANT_BANKING_HEADER_DESTROY = "Destroy above the amount",
@@ -192,9 +189,6 @@ local strings = {
     SI_ULTRAASSISTANT_BANKING_CHAT_RULE_SAVED = "Banking rule for <<1>>: keep <<2>> in <<3>>.",
     SI_ULTRAASSISTANT_BANKING_CHAT_RULE_REMOVED = "Banking rule for <<1>> removed.",
     SI_ULTRAASSISTANT_BANKING_CHAT_RULES_CLEARED = "All banking rules were deleted.",
-    SI_ULTRAASSISTANT_BANKING_CHAT_RULE_ENTRY = "<<1>>: keep <<2>> in <<3>>",
-    SI_ULTRAASSISTANT_BANKING_CHAT_RULE_ENTRY_DESTROY = "<<1>>: keep <<2>> in <<3>>, destroy looted excess",
-    SI_ULTRAASSISTANT_BANKING_CHAT_NO_RULES = "There are no banking rules yet. Right-click an item > Ultra Assistant to add one.",
     SI_ULTRAASSISTANT_BANKING_CHAT_DEPOSITED = "Deposited <<1>>x <<2>> into <<3>>.",
     SI_ULTRAASSISTANT_BANKING_CHAT_STORAGE_FULL = "<<1>> is full.",
     SI_ULTRAASSISTANT_BANKING_CHAT_NO_SPACE_TO_SPLIT = "Needs one free backpack slot to split a stack.",
@@ -343,7 +337,7 @@ local strings = {
     -- Shopping list
     SI_ULTRAASSISTANT_SHOPPING_MENU = "Shopping",
     SI_ULTRAASSISTANT_SHOPPING_HEADER = "Keep in stock",
-    SI_ULTRAASSISTANT_SHOPPING_DESCRIPTION = "At any merchant that sells them, buys these items until your backpack holds the amount. Add any other item (siege weapons, food, ...) with a right-click > Ultra Assistant > Keep in stock. /ua shop shows the list.",
+    SI_ULTRAASSISTANT_SHOPPING_DESCRIPTION = "At any merchant that sells them, buys these items until your backpack holds the amount. Add any other item (siege weapons, food, ...) with a right-click > Ultra Assistant > Keep in stock. /ua shop opens the list.",
     SI_ULTRAASSISTANT_SHOPPING_ENABLED = "Buy at merchants",
     SI_ULTRAASSISTANT_SHOPPING_AP = "Also pay with Alliance Points",
     SI_ULTRAASSISTANT_SHOPPING_AP_TOOLTIP = "For siege merchants in Cyrodiil, who sell for Alliance Points. Off: only gold is spent.",
@@ -352,11 +346,8 @@ local strings = {
     SI_ULTRAASSISTANT_SHOPPING_FILLED_GEMS = "Filled soul gems",
     SI_ULTRAASSISTANT_SHOPPING_EMPTY_GEMS = "Empty soul gems",
     SI_ULTRAASSISTANT_SHOPPING_LOCKPICKS = "Lockpicks",
-    SI_ULTRAASSISTANT_SHOPPING_SHOW = "Show list in chat",
     SI_ULTRAASSISTANT_SHOPPING_CHAT_ADDED = "Keeping <<1>>x <<2>> in stock.",
     SI_ULTRAASSISTANT_SHOPPING_CHAT_REMOVED = "No longer buying <<1>>.",
-    SI_ULTRAASSISTANT_SHOPPING_CHAT_ENTRY = "Keep in stock: <<1>>x <<2>>",
-    SI_ULTRAASSISTANT_SHOPPING_CHAT_EMPTY = "No items added with the right-click menu yet.",
     SI_ULTRAASSISTANT_STOCK_DIALOG_TITLE = "Keep in stock",
     SI_ULTRAASSISTANT_STOCK_DIALOG_TEXT = "How many <<1>> should be kept in your backpack? Merchants that sell it fill it up. 0 stops buying.",
 
@@ -529,6 +520,21 @@ local strings = {
     SI_ULTRAASSISTANT_CONTEXT_CHOOSE_FOOD = "Keep this food's buff up",
     SI_ULTRAASSISTANT_CONTEXT_CHOOSE_EFFECT = "Keep this item's buff up",
     SI_ULTRAASSISTANT_CONTEXT_STOP_BUFF = "Stop keeping this buff up",
+
+    -- Rules window (/ua rules)
+    SI_ULTRAASSISTANT_RULES_TITLE = "Ultra Assistant rules",
+    SI_ULTRAASSISTANT_RULES_TAB_BANKING = "Banking rules",
+    SI_ULTRAASSISTANT_RULES_TAB_JUNK = "Permanent junk",
+    SI_ULTRAASSISTANT_RULES_TAB_SHOPPING = "Shopping list",
+    SI_ULTRAASSISTANT_RULES_EDIT = "Edit",
+    SI_ULTRAASSISTANT_RULES_REMOVE = "Remove",
+    SI_ULTRAASSISTANT_RULES_OPEN = "Open the list",
+    SI_ULTRAASSISTANT_RULES_EMPTY = "Nothing here yet. Right-click an item > Ultra Assistant to add one.",
+    SI_ULTRAASSISTANT_RULES_COUNT = "Entries: <<1>>",
+    SI_ULTRAASSISTANT_RULES_BANKING_INFO = "Keep <<1>> in <<2>>",
+    SI_ULTRAASSISTANT_RULES_BANKING_DESTROY = ", destroy looted items above that",
+    SI_ULTRAASSISTANT_RULES_JUNK_INFO = "Always marked as junk",
+    SI_ULTRAASSISTANT_RULES_SHOPPING_INFO = "Keep <<1>> in the backpack (bought at merchants)",
 
     -- Import / Export
     SI_ULTRAASSISTANT_TRANSFER_MENU = "Import / Export",

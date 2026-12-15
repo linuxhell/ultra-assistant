@@ -142,9 +142,8 @@ function Repair.GetStockAmount(itemId)
     return entry and entry.amount
 end
 
-function Repair.SetStock(bagId, slotIndex, amount)
-    local itemId = GetItemId(bagId, slotIndex)
-    local link = GetItemLink(bagId, slotIndex, LINK_STYLE_BRACKETS)
+-- amount nil: stop buying the item
+function Repair.SetStockForItem(itemId, link, amount)
     if amount then
         GetSettings().shopping.items[itemId] = { link = link, amount = amount }
         Utils.PrintAlways(SI_ULTRAASSISTANT_SHOPPING_CHAT_ADDED, amount, link)
@@ -152,15 +151,11 @@ function Repair.SetStock(bagId, slotIndex, amount)
         GetSettings().shopping.items[itemId] = nil
         Utils.PrintAlways(SI_ULTRAASSISTANT_SHOPPING_CHAT_REMOVED, link)
     end
+    UA.FireRulesChanged()
 end
 
-function Repair.PrintShoppingList()
-    local count = 0
-    for _, entry in pairs(GetSettings().shopping.items) do
-        count = count + 1
-        Utils.PrintAlways(SI_ULTRAASSISTANT_SHOPPING_CHAT_ENTRY, entry.amount, entry.link)
-    end
-    if count == 0 then Utils.PrintAlways(SI_ULTRAASSISTANT_SHOPPING_CHAT_EMPTY) end
+function Repair.SetStock(bagId, slotIndex, amount)
+    Repair.SetStockForItem(GetItemId(bagId, slotIndex), GetItemLink(bagId, slotIndex, LINK_STYLE_BRACKETS), amount)
 end
 
 -- 2.0 / 2.1 had two "buy" settings of their own
@@ -365,7 +360,7 @@ function Repair:BuildMenu(controls)
         shopping[#shopping + 1] = bind.Slider(group, "amount", SI_ULTRAASSISTANT_REPAIR_BUY_AMOUNT, SI_ULTRAASSISTANT_REPAIR_BUY_AMOUNT_TOOLTIP, 0, 200, 1,
                 { disabledBy = function() return not GetSettings().shopping.enabled or not GetSettings().shopping.presets[preset.key].enabled end })
     end
-    shopping[#shopping + 1] = { type = "button", name = GetString(SI_ULTRAASSISTANT_SHOPPING_SHOW), func = Repair.PrintShoppingList, width = "half" }
+    shopping[#shopping + 1] = { type = "button", name = GetString(SI_ULTRAASSISTANT_RULES_OPEN), func = function() UA.RulesWindow.Show(UA.RulesWindow.TAB_SHOPPING) end, width = "half" }
 
     Menu.AddSubmenu(controls, SI_ULTRAASSISTANT_REPAIR_MENU, {
         Menu.Header(SI_ULTRAASSISTANT_REPAIR_HEADER_MERCHANT),

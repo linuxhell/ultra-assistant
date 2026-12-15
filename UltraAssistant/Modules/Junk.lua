@@ -214,33 +214,34 @@ function Junk.IsPermanentJunk(bagId, slotIndex)
 end
 
 -- Adds the item to the list (and marks it everywhere in the backpack), or removes it again.
+function Junk.RemovePermanentJunk(itemId)
+    local items = GetSettings().permanent.items
+    local itemLink = items[itemId]
+    if not itemLink then return end
+    items[itemId] = nil
+    Utils.PrintAlways(SI_ULTRAASSISTANT_JUNK_CHAT_PERMANENT_REMOVED, itemLink)
+    UA.FireRulesChanged()
+end
+
 function Junk.TogglePermanentJunk(bagId, slotIndex)
     local itemId = GetItemId(bagId, slotIndex)
     if itemId == 0 then return end
     local items = GetSettings().permanent.items
-    local itemLink = GetItemLink(bagId, slotIndex, LINK_STYLE_DEFAULT)
     if items[itemId] then
-        items[itemId] = nil
-        Utils.PrintAlways(SI_ULTRAASSISTANT_JUNK_CHAT_PERMANENT_REMOVED, itemLink)
+        Junk.RemovePermanentJunk(itemId)
     else
+        local itemLink = GetItemLink(bagId, slotIndex, LINK_STYLE_DEFAULT)
         items[itemId] = itemLink
         Utils.PrintAlways(SI_ULTRAASSISTANT_JUNK_CHAT_PERMANENT_ADDED, itemLink)
         MarkAllStacksOf(itemId)
+        UA.FireRulesChanged()
     end
-end
-
-function Junk.PrintPermanentJunkList()
-    local count = 0
-    for _, itemLink in pairs(GetSettings().permanent.items) do
-        count = count + 1
-        Utils.PrintAlways(SI_ULTRAASSISTANT_JUNK_CHAT_PERMANENT_ENTRY, itemLink)
-    end
-    if count == 0 then Utils.PrintAlways(SI_ULTRAASSISTANT_JUNK_CHAT_PERMANENT_EMPTY) end
 end
 
 function Junk.ClearPermanentJunkList()
     ZO_ClearTable(GetSettings().permanent.items)
     Utils.PrintAlways(SI_ULTRAASSISTANT_JUNK_CHAT_PERMANENT_CLEARED)
+    UA.FireRulesChanged()
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -485,7 +486,7 @@ function Junk:BuildMenu(controls)
     Add(Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_PERMANENT))
     Add(Menu.Description(SI_ULTRAASSISTANT_JUNK_PERMANENT_DESCRIPTION))
     Add(bind.Checkbox("permanent", "enabled", SI_ULTRAASSISTANT_JUNK_PERMANENT_ENABLED))
-    Add({ type = "button", name = GetString(SI_ULTRAASSISTANT_JUNK_PERMANENT_SHOW), func = Junk.PrintPermanentJunkList, width = "half" })
+    Add({ type = "button", name = GetString(SI_ULTRAASSISTANT_RULES_OPEN), func = function() UA.RulesWindow.Show(UA.RulesWindow.TAB_JUNK) end, width = "half" })
     Add({ type = "button", name = GetString(SI_ULTRAASSISTANT_JUNK_PERMANENT_CLEAR), func = Junk.ClearPermanentJunkList,
           isDangerous = true, warning = GetString(SI_ULTRAASSISTANT_JUNK_PERMANENT_CLEAR_WARNING), width = "half" })
 

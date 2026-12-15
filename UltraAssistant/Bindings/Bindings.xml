@@ -10,6 +10,9 @@
             <Action name="ULTRAASSISTANT_DESTROY_ITEM">
                 <Down>UltraAssistant.Junk.DestroyUnderMouse()</Down>
             </Action>
+            <Action name="ULTRAASSISTANT_TOGGLE_RULES">
+                <Down>UltraAssistant.RulesWindow.Toggle()</Down>
+            </Action>
             <Action name="ULTRAASSISTANT_GO_HOME">
                 <Down>UltraAssistant.GoHome()</Down>
             </Action>

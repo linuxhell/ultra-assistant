@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0
+- **Rules window** (`/ua rules` or a key): tabs for banking rules, permanent junk and the shopping list, with the item's
+  icon and tooltip. **Edit** a banking rule (place, amount, destroy above it) or a shopping amount, or **remove** any
+  entry. `/ua bank`, `/ua junk` and `/ua shop` open their tab; the "Open the list" buttons in the settings too.
+- Removed: the old chat lists of rules, permanent junk and shopping (replaced by the window).
+
 ## 2.2.2
 - Settings: shorter names for the inventory icon options (they were cut off); the full list is in their tooltips.
 

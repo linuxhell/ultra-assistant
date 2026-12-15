@@ -3,7 +3,7 @@
 UltraAssistant = {
     name = "UltraAssistant",
     displayName = "Ultra Assistant",
-    version = "2.2.2",
+    version = "2.3.0",
     savedVariablesName = "UltraAssistantSavedVariables",
     savedVariablesVersion = 1,
 
@@ -30,4 +30,10 @@ end
 
 function UA:GetModule(name)
     return self.modules[name]
+end
+
+-- Banking rules, permanent junk or the shopping list changed (the rules window listens)
+UltraAssistant.RULES_CHANGED_CALLBACK = "UltraAssistant_RulesChanged"
+function UltraAssistant.FireRulesChanged()
+    CALLBACK_MANAGER:FireCallbacks(UltraAssistant.RULES_CHANGED_CALLBACK)
 end

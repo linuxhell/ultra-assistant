@@ -1,8 +1,8 @@
 ## Title: Ultra Assistant
 ## Description: Junk, stolen items, banking, loot (with Tamriel Trade Centre prices), repairs, crafting and consumables, done automatically.
 ## Author: linuxhell
-## Version: 2.2.2
-## AddOnVersion: 222
+## Version: 2.3.0
+## AddOnVersion: 230
 ## APIVersion: 101051 101052
 ## DependsOn: LibAddonMenu-2.0>=43 LibCustomMenu>=730
 ## OptionalDependsOn: TamrielTradeCentre FCOItemSaver LibCharacterKnowledge
@@ -36,6 +36,8 @@ Menu/Menu.lua
 Menu/ItemRuleDialog.lua
 Menu/ItemRuleDialog.xml
 Menu/StockDialog.lua
+Menu/RulesWindow.lua
+Menu/RulesWindow.xml
 Menu/ContextMenu.lua
 
 UltraAssistant.lua

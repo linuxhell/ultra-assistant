@@ -49,9 +49,10 @@ end
 local SLASH_ACTIONS = {
     [""] = function() UA.Menu.Open() end,
     help = PrintHelp,
-    junk = function() UA.Junk.PrintPermanentJunkList() end,
-    bank = function() UA.Banking.PrintRules() end,
-    shop = function() UA.Repair.PrintShoppingList() end,
+    rules = function() UA.RulesWindow.Show() end,
+    bank = function() UA.RulesWindow.Show(UA.RulesWindow.TAB_BANKING) end,
+    junk = function() UA.RulesWindow.Show(UA.RulesWindow.TAB_JUNK) end,
+    shop = function() UA.RulesWindow.Show(UA.RulesWindow.TAB_SHOPPING) end,
     home = function() UA.GoHome() end,
     debug = function()
         UA.isDebugEnabled = not UA.isDebugEnabled

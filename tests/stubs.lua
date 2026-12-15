@@ -707,3 +707,36 @@ function SendDeconstructMessage() record("SendDeconstructMessage", T.deconstruct
 function ZO_Dialogs_GetEditBoxText() return T.editBoxText end
 
 function GetCurrentCharacterId() return "8800000001" end
+
+-- callbacks, tooltips, scroll lists (rules window) ------------------------------------------------------------------------
+CALLBACK_MANAGER = { callbacks = {} }
+function CALLBACK_MANAGER:RegisterCallback(name, callback)
+    self.callbacks[name] = self.callbacks[name] or {}
+    table.insert(self.callbacks[name], callback)
+end
+function CALLBACK_MANAGER:FireCallbacks(name, ...)
+    for _, callback in ipairs(self.callbacks[name] or {}) do callback(...) end
+end
+function GetItemLinkName(link) return linkItem(link).name or link end
+function SCENE_MANAGER:SetInUIMode(inUIMode) T.uiMode = inUIMode end
+ItemTooltip = { SetLink = function(self, link) self.link = link end }
+function InitializeTooltip(tooltip) tooltip.link = nil end
+function ClearTooltip(tooltip) tooltip.link = nil end
+function ZO_ScrollList_AddDataType(list, typeId, template, height, setup) list.setup = setup end
+function ZO_ScrollList_EnableHighlight() end
+function ZO_ScrollList_Clear(list) list.data = {} end
+function ZO_ScrollList_GetDataList(list) return list.data end
+function ZO_ScrollList_CreateDataEntry(typeId, data) return { typeId = typeId, data = data } end
+function ZO_ScrollList_Commit(list) list.committed = true end
+-- a simple control: remembers texts, handlers, hidden state; GetNamedChild creates children on demand
+function T.Control()
+    local c = { children = {}, handlers = {}, hidden = false, enabled = true }
+    function c:GetNamedChild(name) self.children[name] = self.children[name] or T.Control(); return self.children[name] end
+    function c:SetText(text) self.text = text end
+    function c:SetTexture(texture) self.texture = texture end
+    function c:SetHidden(hidden) self.hidden = hidden end
+    function c:IsHidden() return self.hidden end
+    function c:SetEnabled(enabled) self.enabled = enabled end
+    function c:SetHandler(name, handler) self.handlers[name] = handler end
+    return c
+end
