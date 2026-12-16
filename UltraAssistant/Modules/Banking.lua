@@ -664,20 +664,43 @@ function Banking.DestroyBackpackExcess(itemId, maxQuantity)
     end
 end
 
--- What deconstructing and refining at a crafting station gives: counts like loot for "destroy above the amount"
--- (crafted items, e.g. for writs, are still never destroyed)
+-- What deconstructing and refining at a crafting station gives counts like loot for "destroy above the amount"
+-- (crafted items, e.g. for writs, are still never destroyed). Items can not be moved or destroyed reliably while a
+-- station is in use, so the backpack is counted when the station opens and again when it closes; what was gained
+-- in between is handled then. This does not depend on the game's inventory events during crafting.
 local DECONSTRUCTION_RESULT_CATEGORIES = {
     blacksmithing = true, clothing = true, woodworking = true, jewelry = true, enchanting = true,
     styleMaterials = true, traitItems = true, furnishingMaterials = true,
 }
+local countsAtStationStart
 
--- Items can not be moved or destroyed reliably while a crafting station is in use, so what deconstructing gives
--- is collected here ([itemId] = quantity) and handled right after leaving the station.
-local stationGains = {}
+local function IsDeconstructionResultRule(rule)
+    return DECONSTRUCTION_RESULT_CATEGORIES[CATEGORY_BY_ITEM_TYPE[GetItemLinkItemType(rule.link)]] == true
+end
 
-local function IsDeconstructionResult(bagId, slotIndex)
-    return GetInteractionType() == INTERACTION_CRAFT
-            and DECONSTRUCTION_RESULT_CATEGORIES[CATEGORY_BY_ITEM_TYPE[GetItemType(bagId, slotIndex)]] == true
+local function OnCraftingStationOpened()
+    countsAtStationStart = {}
+    for itemId, rule in pairs(GetRules()) do
+        if rule.destroyExcess and IsDeconstructionResultRule(rule) then
+            countsAtStationStart[itemId] = Utils.CountItemId(BAG_BACKPACK, itemId)
+        end
+    end
+end
+
+local function OnCraftingStationClosed()
+    if not countsAtStationStart then return end
+    local gains = {}
+    for itemId, before in pairs(countsAtStationStart) do
+        local gained = Utils.CountItemId(BAG_BACKPACK, itemId) - before
+        if gained > 0 then gains[#gains + 1] = { itemId = itemId, quantity = gained } end
+    end
+    countsAtStationStart = nil
+    -- a moment later (the station is really closed), one item after the other (a split has to finish first)
+    Events.CallLater("BankingStationGains", 500, function()
+        Utils.RunQueue("BankingStationGains", gains, 500, function(gain)
+            Banking.DestroyBackpackExcess(gain.itemId, gain.quantity)
+        end)
+    end)
 end
 
 local function OnBackpackSlotChanged(_, bagId, slotIndex, _, _, _, stackCountChange)
@@ -693,26 +716,11 @@ local function OnBackpackSlotChanged(_, bagId, slotIndex, _, _, _, stackCountCha
     if stackCountChange <= 0 or visit then return end
     local itemId = GetItemId(bagId, slotIndex)
     if not GetRules()[itemId] then return end
-    if IsDeconstructionResult(bagId, slotIndex) then
-        stationGains[itemId] = (stationGains[itemId] or 0) + stackCountChange
-        return
-    end
-    if UA.Junk.IsItemFromExcludedSource() then return end
+    -- at a crafting station: handled when it closes (see above); bank, mail, stores: never
+    if countsAtStationStart or UA.Junk.IsItemFromExcludedSource() then return end
     -- only up to what just came in: items you took out of a bank yourself (or an add-on did, e.g. for crafting
     -- writs) stay, even when the total is above the amount
     Banking.DestroyBackpackExcess(itemId, stackCountChange)
-end
-
--- Leaving a crafting station: what deconstructing / refining gave above a rule's amount is destroyed now,
--- one item after the other (a split of a stack has to finish before the next one)
-local function OnCraftingStationClosed()
-    local itemIds = {}
-    for itemId in pairs(stationGains) do itemIds[#itemIds + 1] = itemId end
-    local gains = stationGains
-    stationGains = {}
-    Utils.RunQueue("BankingStationGains", itemIds, 500, function(itemId)
-        Banking.DestroyBackpackExcess(itemId, gains[itemId])
-    end)
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -729,8 +737,9 @@ function Banking.UpdateEventRegistrations()
     Events.SetRegistered(settings.destroyExcess.enabled, "BankingDestroyExcess", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackSlotChanged,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
             REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
+    Events.SetRegistered(settings.destroyExcess.enabled, "BankingStationOpened", EVENT_CRAFTING_STATION_INTERACT, OnCraftingStationOpened)
     Events.SetRegistered(settings.destroyExcess.enabled, "BankingStationClosed", EVENT_END_CRAFTING_STATION_INTERACT,
-            function() Events.CallLater("BankingStationGains", 500, OnCraftingStationClosed) end)
+            OnCraftingStationClosed)
 end
 
 function Banking:Initialize()

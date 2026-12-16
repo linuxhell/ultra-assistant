@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.5
+- Fixed: trait stones and materials from deconstructing above a banking rule's amount were still not destroyed.
+  Ultra Assistant no longer relies on the game's inventory messages during crafting: it counts the backpack when a
+  crafting station (also universal deconstruction) opens and again when it closes, and destroys the part gained
+  there that is above the amount.
+
 ## 2.6.4
 - Fixed (again): trait stones and materials from deconstructing above a banking rule's amount were not destroyed.
   The game does not reliably allow moving or destroying items while a crafting station is in use, so what you get

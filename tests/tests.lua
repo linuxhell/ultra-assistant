@@ -1538,48 +1538,53 @@ do
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- Destroy above the amount: deconstruction results at a crafting station count like loot, crafted items do not
+-- Destroy above the amount: what deconstructing gives at a crafting station is handled after leaving it
+-- (backpack counted when the station opens and closes, no matter which inventory events came)
 
 do
     reset()
     ZO_ClearTable(UA.settings.Banking.items.rules)
     UA.Banking.UpdateEventRegistrations()
+    UA.settings.Worker.deconstruct.enabled = false
     T.Put(BAG_BANK, 0, { itemId = 1601, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 200, maxStack = 200 })
-    T.Put(BAG_BACKPACK, 1, { itemId = 1601, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 1, maxStack = 200 })
-    UA.Banking.SetRule(1601, { link = "quartz", location = "bank", amount = 200, destroyExcess = true })
-    T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1601) == 0, "excess removed when saving")
-    T.interaction = INTERACTION_CRAFT
     T.Put(BAG_BACKPACK, 3, { itemId = 1601, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 4, maxStack = 200 })
-    newItem(2, { itemId = 1601, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 1, maxStack = 200 })
+    T.Item({ itemId = 1601, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT })
+    UA.settings.Banking.items.rules[1601] = { link = "quartz", location = "bank", amount = 200, destroyExcess = true }
+    T.interaction = INTERACTION_CRAFT
+    T.Fire(EVENT_CRAFTING_STATION_INTERACT, CRAFTING_TYPE_CLOTHIER)
+    -- deconstructing: one stone onto the existing stack (no event at all), one new stack (with event)
     T.bags[BAG_BACKPACK][3].stack = 6
-    T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, 3, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, 2)
+    newItem(2, { itemId = 1601, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 1, maxStack = 200 })
     T.RunUpdates()
     check(UA.Utils.CountItemId(BAG_BACKPACK, 1601) == 7, "nothing touched while the station is open")
     T.interaction = INTERACTION_NONE
     T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
     T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1601) == 4, "after leaving the station: the 3 gained there destroyed, the 4 from before kept: "
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1601) == 4, "after leaving: the 3 gained there destroyed, the 4 from before kept: "
             .. UA.Utils.CountItemId(BAG_BACKPACK, 1601))
-    T.bags[BAG_BACKPACK][3] = nil
-    T.interaction = INTERACTION_CRAFT
+
+    -- every kind of deconstruction result
     for _, entry in ipairs({ { 1602, ITEMTYPE_WEAPON_TRAIT }, { 1603, ITEMTYPE_JEWELRY_RAW_TRAIT }, { 1604, ITEMTYPE_STYLE_MATERIAL },
                              { 1605, ITEMTYPE_BLACKSMITHING_MATERIAL }, { 1606, ITEMTYPE_ENCHANTING_RUNE_ASPECT } }) do
-        T.Put(BAG_BANK, entry[1] - 1500, { itemId = entry[1], link = "x", itemType = entry[2], stack = 10, maxStack = 200 })
-        UA.settings.Banking.items.rules[entry[1]] = { link = "x", location = "bank", amount = 10, destroyExcess = true }
-        newItem(entry[1] - 1590, { itemId = entry[1], link = "x", itemType = entry[2], stack = 2, maxStack = 200 })
+        T.Item({ itemId = entry[1], link = "x" .. entry[1], itemType = entry[2] })
+        T.Put(BAG_BANK, entry[1] - 1500, { itemId = entry[1], link = "x" .. entry[1], itemType = entry[2], stack = 10, maxStack = 200 })
+        UA.settings.Banking.items.rules[entry[1]] = { link = "x" .. entry[1], location = "bank", amount = 10, destroyExcess = true }
+        T.Fire(EVENT_CRAFTING_STATION_INTERACT, CRAFTING_TYPE_BLACKSMITHING)
+        T.Put(BAG_BACKPACK, entry[1] - 1590, { itemId = entry[1], link = "x" .. entry[1], itemType = entry[2], stack = 2, maxStack = 200 })
         T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
         T.RunUpdates()
         check(UA.Utils.CountItemId(BAG_BACKPACK, entry[1]) == 0, "deconstruction result destroyed above the amount: item type " .. entry[2])
     end
+
     -- a crafted item (e.g. a writ potion) is kept
+    T.Item({ itemId = 1607, link = "potion", itemType = ITEMTYPE_POTION })
     T.Put(BAG_BANK, 50, { itemId = 1607, link = "potion", itemType = ITEMTYPE_POTION, stack = 10, maxStack = 100 })
     UA.settings.Banking.items.rules[1607] = { link = "potion", location = "bank", amount = 10, destroyExcess = true }
-    newItem(30, { itemId = 1607, link = "potion", itemType = ITEMTYPE_POTION, stack = 4, maxStack = 100 })
+    T.Fire(EVENT_CRAFTING_STATION_INTERACT, CRAFTING_TYPE_ALCHEMY)
+    T.Put(BAG_BACKPACK, 30, { itemId = 1607, link = "potion", itemType = ITEMTYPE_POTION, stack = 4, maxStack = 100 })
     T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
     T.RunUpdates()
     check(UA.Utils.CountItemId(BAG_BACKPACK, 1607) == 4, "crafted potion kept")
-    T.interaction = INTERACTION_NONE
 end
 
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))
