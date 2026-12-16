@@ -1587,4 +1587,33 @@ do
     check(UA.Utils.CountItemId(BAG_BACKPACK, 1607) == 4, "crafted potion kept")
 end
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Many deconstruction results at once: every item handled, splits never go to the same empty slot
+
+do
+    reset()
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    UA.Banking.UpdateEventRegistrations()
+    UA.settings.Junk.destroy.enabled = false
+    T.Fire(EVENT_CRAFTING_STATION_INTERACT, CRAFTING_TYPE_BLACKSMITHING)
+    for index = 1, 40 do
+        local itemId = 1700 + index
+        T.Item({ itemId = itemId, link = "trait" .. index, itemType = ITEMTYPE_ARMOR_TRAIT })
+        T.Put(BAG_BANK, index, { itemId = itemId, link = "trait" .. index, itemType = ITEMTYPE_ARMOR_TRAIT, stack = 50, maxStack = 200 })
+        UA.settings.Banking.items.rules[itemId] = { link = "trait" .. index, location = "bank", amount = 52, destroyExcess = true }
+        T.Put(BAG_BACKPACK, index, { itemId = itemId, link = "trait" .. index, itemType = ITEMTYPE_ARMOR_TRAIT, stack = 1, maxStack = 200 })
+    end
+    UA.Banking.UpdateEventRegistrations()
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    T.Fire(EVENT_CRAFTING_STATION_INTERACT, CRAFTING_TYPE_BLACKSMITHING)
+    for index = 1, 40 do T.bags[BAG_BACKPACK][index].stack = 6 end -- 5 more of each from deconstructing (stacked)
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    T.RunUpdates(400)
+    local wrong = 0
+    for index = 1, 40 do
+        if UA.Utils.CountItemId(BAG_BACKPACK, 1700 + index) ~= 2 then wrong = wrong + 1 end
+    end
+    check(wrong == 0, "40 kinds, each split down to the amount (50 + 2): " .. wrong .. " wrong")
+end
+
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

@@ -763,3 +763,4 @@ const("LEFT")
 function GetGameTimeMilliseconds() return T.now end
 function zo_iconTextFormat(icon, width, height, text) return text end
 const("CRAFTING_TYPE_ALCHEMY")
+function GetBagSize(bagId) return T.bagSize or 200 end

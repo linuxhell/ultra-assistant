@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.6
+- Banking rules, destroy above the amount: when many stacks have to be split at once (e.g. after deconstructing a
+  lot), each split now goes to its own empty backpack slot, so none of them can get in each other's way.
+
 ## 2.6.5
 - Fixed: trait stones and materials from deconstructing above a banking rule's amount were still not destroyed.
   Ultra Assistant no longer relies on the game's inventory messages during crafting: it counts the backpack when a

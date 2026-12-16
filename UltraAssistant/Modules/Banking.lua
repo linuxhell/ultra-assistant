@@ -615,6 +615,14 @@ end
 
 local pendingSplits = {} -- [backpack slot] = { itemId, quantity }: excess split off a stack, to be destroyed when it arrives
 
+-- An empty backpack slot that no other split is already going to (several splits can be on their way at once,
+-- e.g. after deconstructing many items)
+local function FindFreeSlotForSplit()
+    for slotIndex = 0, GetBagSize(BAG_BACKPACK) - 1 do
+        if GetItemId(BAG_BACKPACK, slotIndex) == 0 and not pendingSplits[slotIndex] then return slotIndex end
+    end
+end
+
 -- Items in the backpack above a rule's amount that may be destroyed (not locked, not protected by FCO ItemSaver)
 function Banking.GetBackpackExcess(itemId)
     local rule = GetRules()[itemId]
@@ -651,7 +659,7 @@ function Banking.DestroyBackpackExcess(itemId, maxQuantity)
             UA.Junk.DestroySlot(BAG_BACKPACK, stack.slotIndex)
             remaining = remaining - stack.size
         else
-            local emptySlot = FindFirstEmptySlotInBag(BAG_BACKPACK)
+            local emptySlot = FindFreeSlotForSplit()
             if not emptySlot then
                 Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_NO_SPACE_TO_SPLIT)
                 return
