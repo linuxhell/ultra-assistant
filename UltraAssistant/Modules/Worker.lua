@@ -223,15 +223,27 @@ local function AddDeconstructSteps(craftingType)
     AddMessageStep(entries, SI_ULTRAASSISTANT_WORKER_CHAT_DECONSTRUCTED)
 end
 
+-- Writ add-ons (Lazy Writ Crafter and others using LibLazyCrafting) craft at the station when it opens; refining and
+-- deconstructing at the same time would get in their way (and could take what the writ needs), so both wait until
+-- no crafting writ is active. Universal deconstruction is no writ station and always works. Research does not craft.
+local function IsWritCraftingTime()
+    if GetCraftingInteractionMode() == CRAFTING_INTERACTION_MODE_UNIVERSAL_DECONSTRUCTION then return false end
+    return Utils.HasCraftingWrit() or (LibLazyCrafting ~= nil and LibLazyCrafting:IsPerformingCraftProcess())
+end
+
 local function OnStationOpened(_, craftingType)
     local settings = GetSettings()
     steps, stepIndex = {}, 0
+    local isWritTime = IsWritCraftingTime()
     if SMITHING_TYPES[craftingType] then
         if settings.research.enabled then AddResearchSteps(craftingType) end
-        if settings.refine.enabled then AddRefineSteps(craftingType) end
+        if settings.refine.enabled and not isWritTime then AddRefineSteps(craftingType) end
     end
-    if settings.deconstruct.enabled and (SMITHING_TYPES[craftingType] or craftingType == CRAFTING_TYPE_ENCHANTING) then
+    if settings.deconstruct.enabled and not isWritTime and (SMITHING_TYPES[craftingType] or craftingType == CRAFTING_TYPE_ENCHANTING) then
         AddDeconstructSteps(craftingType)
+    end
+    if isWritTime and (settings.refine.enabled or settings.deconstruct.enabled) then
+        Utils.Print(SI_ULTRAASSISTANT_WORKER_CHAT_WRITS)
     end
     if #steps > 0 then RunNextStep() end
 end

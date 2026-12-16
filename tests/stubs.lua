@@ -767,3 +767,6 @@ function GetBagSize(bagId) return T.bagSize or 200 end
 T.questTypes = {}
 function GetJournalQuestType(index) return T.questTypes[index] or 0 end
 const("QUEST_TYPE_CRAFTING")
+T.craftingMode = 0
+function GetCraftingInteractionMode() return T.craftingMode end
+const("CRAFTING_INTERACTION_MODE_UNIVERSAL_DECONSTRUCTION")

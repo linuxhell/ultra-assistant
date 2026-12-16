@@ -565,17 +565,10 @@ RunNextMove = function()
     WaitForMove(move)
 end
 
-local function HasCraftingWrit()
-    for questIndex = 1, MAX_JOURNAL_QUESTS do
-        if IsValidQuestIndex(questIndex) and GetJournalQuestType(questIndex) == QUEST_TYPE_CRAFTING then return true end
-    end
-    return false
-end
-
 local function StartVisit(location, countBags, targetBags, name, guildId)
     visit = { location = location, countBags = countBags, targetBags = targetBags, name = name, guildId = guildId,
               moves = 0, transferred = 0, failed = 0, startCounts = {}, moved = {}, skipped = {},
-              depositsPaused = GetSettings().pauseDuringWrits and HasCraftingWrit() }
+              depositsPaused = GetSettings().pauseDuringWrits and Utils.HasCraftingWrit() }
     if visit.depositsPaused then Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_PAUSED_FOR_WRITS) end
     RunNextMove()
 end

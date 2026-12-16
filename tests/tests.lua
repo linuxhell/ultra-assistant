@@ -1694,4 +1694,40 @@ do
     UA.Banking.UpdateEventRegistrations()
 end
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Crafting stations while writs are active: no refining / deconstructing (writ add-ons craft there), research still
+
+do
+    reset()
+    local worker = UA.settings.Worker
+    worker.refine.enabled, worker.deconstruct.enabled, worker.research.enabled = true, true, false
+    worker.deconstruct.gear.weapons.byQuality[2] = "always"
+    UA.Worker.UpdateEventRegistrations()
+    T.Put(BAG_BACKPACK, 1, { itemType = ITEMTYPE_WEAPON, craftingType = CRAFTING_TYPE_BLACKSMITHING, quality = 2, itemId = 2001 })
+    T.Put(BAG_BACKPACK, 2, { itemType = ITEMTYPE_BLACKSMITHING_RAW_MATERIAL, craftingType = CRAFTING_TYPE_BLACKSMITHING, stack = 30, itemId = 2002 })
+    T.quests, T.questTypes = { [1] = 6000 }, { [1] = QUEST_TYPE_CRAFTING }
+    T.Fire(EVENT_CRAFTING_STATION_INTERACT, CRAFTING_TYPE_BLACKSMITHING)
+    T.RunUpdates()
+    check(#T.CallsOf("SendDeconstructMessage") == 0 and T.ChatContains("no refining or deconstructing"), "nothing done during writs")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    -- Lazy Writ Crafter (LibLazyCrafting) busy, no writ in the journal
+    T.quests, T.questTypes = {}, {}
+    LibLazyCrafting = { IsPerformingCraftProcess = function() return true end }
+    T.Fire(EVENT_CRAFTING_STATION_INTERACT, CRAFTING_TYPE_BLACKSMITHING)
+    T.RunUpdates()
+    check(#T.CallsOf("SendDeconstructMessage") == 0, "nothing done while LibLazyCrafting is crafting")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    LibLazyCrafting = nil
+    -- universal deconstruction always works
+    T.quests, T.questTypes = { [1] = 6000 }, { [1] = QUEST_TYPE_CRAFTING }
+    T.craftingMode = CRAFTING_INTERACTION_MODE_UNIVERSAL_DECONSTRUCTION
+    T.Fire(EVENT_CRAFTING_STATION_INTERACT, CRAFTING_TYPE_BLACKSMITHING)
+    T.RunUpdates(10)
+    check(#T.CallsOf("SendDeconstructMessage") >= 1, "universal deconstruction still works during writs")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    T.craftingMode, T.quests, T.questTypes = 0, {}, {}
+    worker.refine.enabled, worker.deconstruct.enabled = false, false
+    UA.Worker.UpdateEventRegistrations()
+end
+
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

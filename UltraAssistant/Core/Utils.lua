@@ -173,3 +173,11 @@ function Utils.DeepCopy(source)
     for key, value in pairs(source) do copy[key] = Utils.DeepCopy(value) end
     return copy
 end
+
+-- Is a crafting writ (daily or master writ) in the quest journal?
+function Utils.HasCraftingWrit()
+    for questIndex = 1, MAX_JOURNAL_QUESTS do
+        if IsValidQuestIndex(questIndex) and GetJournalQuestType(questIndex) == QUEST_TYPE_CRAFTING then return true end
+    end
+    return false
+end

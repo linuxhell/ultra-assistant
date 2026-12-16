@@ -26,7 +26,7 @@ def main():
     # reading a global that does not exist is an error (catches typos and names the game does not have);
     # only optional add-ons may be missing
     runtime.execute("""
-        local optional = { FCOIS = true, LibCharacterKnowledge = true, TamrielTradeCentrePrice = true, TamrielTradeCentre = true }
+        local optional = { FCOIS = true, LibCharacterKnowledge = true, TamrielTradeCentrePrice = true, TamrielTradeCentre = true, LibLazyCrafting = true }
         setmetatable(_G, { __index = function(_, name)
             if optional[name] then return nil end
             error("unknown global: " .. tostring(name), 2)

@@ -519,6 +519,7 @@ local strings = {
     SI_ULTRAASSISTANT_WORKER_EXIT = "Leave the station when done",
     SI_ULTRAASSISTANT_WORKER_EXIT_TOOLTIP = "Only when Ultra Assistant did something there.",
     SI_ULTRAASSISTANT_WORKER_CHAT_SHOW = "Show what was done",
+    SI_ULTRAASSISTANT_WORKER_CHAT_WRITS = "Crafting writs are active: no refining or deconstructing this time.",
     SI_ULTRAASSISTANT_WORKER_CHAT_RESEARCH = "Started research with <<1>>.",
     SI_ULTRAASSISTANT_WORKER_CHAT_REFINED = "Refining <<1>> stack(s).",
     SI_ULTRAASSISTANT_WORKER_CHAT_DECONSTRUCTED = "Deconstructing <<1>> item(s).",

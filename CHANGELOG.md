@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.1
+- Crafting stations: while a crafting writ is active, or Lazy Writ Crafter (LibLazyCrafting) is crafting, Ultra
+  Assistant no longer refines or deconstructs there, so it does not get in the way of the writ add-on. Research still
+  works; universal deconstruction always works.
+
 ## 2.7.0
 - Fixed: a loop with **Lazy Writ Crafter** (and similar add-ons): items it took out of the bank for writs were put
   back by banking rules or categories. Items taken out of a bank — by you or by another add-on — now stay in the
