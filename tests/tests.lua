@@ -417,7 +417,7 @@ end
 
 do
     reset()
-    check(T.HandlerCount(EVENT_INVENTORY_SINGLE_SLOT_UPDATE) == 3, "only junk, loot and banking listen by default")
+    check(T.HandlerCount(EVENT_INVENTORY_SINGLE_SLOT_UPDATE) == 4, "only junk, loot and banking (2) listen by default")
     UA.settings.Repair.repairKits.enabled = true
     UA.settings.Repair.soulGems.enabled = true
     UA.Repair.UpdateEventRegistrations()
@@ -471,7 +471,7 @@ do
     UA.settings.Repair.repairKits.enabled = false
     UA.settings.Repair.soulGems.enabled = false
     UA.Repair.UpdateEventRegistrations()
-    check(T.HandlerCount(EVENT_INVENTORY_SINGLE_SLOT_UPDATE) == 3, "unregistered when switched off")
+    check(T.HandlerCount(EVENT_INVENTORY_SINGLE_SLOT_UPDATE) == 4, "unregistered when switched off")
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -1614,6 +1614,84 @@ do
         if UA.Utils.CountItemId(BAG_BACKPACK, 1700 + index) ~= 2 then wrong = wrong + 1 end
     end
     check(wrong == 0, "40 kinds, each split down to the amount (50 + 2): " .. wrong .. " wrong")
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Lazy Writ Crafter takes items out of the bank: Ultra Assistant must not put them back (no loop)
+
+do
+    reset()
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    local categories = UA.settings.Banking.categories
+    categories.enabled, categories.moves.blacksmithing, categories.moves.potions = true, "deposit", "withdraw"
+    UA.settings.Banking.items.rules[1801] = { link = "rubedite", location = "bank", amount = 500, destroyExcess = false }
+    UA.Banking.UpdateEventRegistrations()
+    T.Put(BAG_BANK, 0, { itemId = 1801, link = "rubedite", itemType = ITEMTYPE_BLACKSMITHING_MATERIAL, stack = 200, maxStack = 200 })
+    T.Put(BAG_BANK, 1, { itemId = 1802, link = "ingot", itemType = ITEMTYPE_BLACKSMITHING_MATERIAL, stack = 100, maxStack = 200 })
+    T.Put(BAG_BANK, 2, { itemId = 1803, link = "potion", itemType = ITEMTYPE_POTION, stack = 5, maxStack = 100 })
+    T.interaction = INTERACTION_BANK
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    -- the other add-on takes what the writs need, while Ultra Assistant is working
+    T.MoveFromBankLikeAnotherAddon = function(bankSlot, backpackSlot, quantity)
+        local source = T.bags[BAG_BANK][bankSlot]
+        local copy = {}
+        for k, v in pairs(source) do copy[k] = v end
+        copy.stack = quantity
+        source.stack = source.stack - quantity
+        T.bags[BAG_BACKPACK][backpackSlot] = copy
+        T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, backpackSlot, true, 0, INVENTORY_UPDATE_REASON_DEFAULT, quantity)
+    end
+    T.MoveFromBankLikeAnotherAddon(0, 10, 20)
+    T.MoveFromBankLikeAnotherAddon(1, 11, 15)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1801) == 20, "rule item taken by the other add-on stays in the backpack")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1802) == 15, "category item taken by the other add-on stays in the backpack")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1803) == 5, "own category withdrawal still works")
+    T.Fire(EVENT_CLOSE_BANK)
+    -- next visit: still kept (not used yet)
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1801) == 20 and UA.Utils.CountItemId(BAG_BACKPACK, 1802) == 15, "still kept at the next visit")
+    T.Fire(EVENT_CLOSE_BANK)
+    -- used for the writ (5 left over), then more looted: the looted ones are deposited, not the 5
+    T.interaction = INTERACTION_NONE
+    T.bags[BAG_BACKPACK][11].stack = 5
+    T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, 11, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, -10)
+    T.Put(BAG_BACKPACK, 12, { itemId = 1802, link = "ingot", itemType = ITEMTYPE_BLACKSMITHING_MATERIAL, stack = 30, maxStack = 200 })
+    check(UA.Banking.GetDepositableCount(1802) == 30, "kept number shrinks when the items are used")
+    categories.enabled = false
+    ZO_ClearTable(categories.moves)
+    UA.Banking.UpdateEventRegistrations()
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Crafting writs in the journal: only withdrawals at the bank (default on)
+
+do
+    reset()
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    local categories = UA.settings.Banking.categories
+    categories.enabled, categories.moves.blacksmithing, categories.moves.potions = true, "deposit", "withdraw"
+    UA.settings.Banking.items.rules[1901] = { link = "ore", location = "bank", amount = 100, destroyExcess = false }
+    UA.Banking.UpdateEventRegistrations()
+    T.Put(BAG_BACKPACK, 1, { itemId = 1901, link = "ore", itemType = ITEMTYPE_BLACKSMITHING_RAW_MATERIAL, stack = 20 })
+    T.Put(BAG_BACKPACK, 2, { itemId = 1902, link = "ingot", itemType = ITEMTYPE_BLACKSMITHING_MATERIAL, stack = 20 })
+    T.Put(BAG_BANK, 0, { itemId = 1903, link = "potion", itemType = ITEMTYPE_POTION, stack = 3 })
+    T.quests = { [2] = 5000 }
+    T.questTypes = { [2] = QUEST_TYPE_CRAFTING }
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1901) == 20 and UA.Utils.CountItemId(BAG_BACKPACK, 1902) == 20, "nothing deposited during writs")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1903) == 3 and T.ChatContains("Crafting writs are active"), "withdrawals still done, note in chat")
+    T.Fire(EVENT_CLOSE_BANK)
+    T.quests, T.questTypes = {}, {}
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BANK, 1901) == 20 and UA.Utils.CountItemId(BAG_BANK, 1902) == 20, "deposited once the writs are done")
+    T.Fire(EVENT_CLOSE_BANK)
+    categories.enabled = false
+    ZO_ClearTable(categories.moves)
+    UA.Banking.UpdateEventRegistrations()
 end
 
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

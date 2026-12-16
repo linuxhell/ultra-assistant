@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.7.0
+- Fixed: a loop with **Lazy Writ Crafter** (and similar add-ons): items it took out of the bank for writs were put
+  back by banking rules or categories. Items taken out of a bank — by you or by another add-on — now stay in the
+  backpack until they are used (forgotten when you log out).
+- New, on by default: **While crafting writs: only take out, never deposit.** While a crafting writ is in your quest
+  journal, nothing is deposited (withdrawals and currencies still work); a note in the chat says so.
+
 ## 2.6.6
 - Banking rules, destroy above the amount: when many stacks have to be split at once (e.g. after deconstructing a
   lot), each split now goes to its own empty backpack slot, so none of them can get in each other's way.

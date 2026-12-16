@@ -13,6 +13,7 @@ local Banking = UA:RegisterModule({
         items = { enabled = true, bank = true, house = true, vault = true, guild = false, rules = {} },
         destroyExcess = { enabled = true },
         -- moves: [category] = one of the Banking.MOVE_* values; guildId: guild bank for "guild deposit"
+        pauseDuringWrits = true, -- no deposits while a crafting writ is in the quest journal (withdrawals still work)
         categories = { enabled = false, stackBags = true, moves = {}, guildId = 0 },
         currencies = {
             enabled = false,
@@ -310,6 +311,41 @@ local function CanDeposit(slotIndex, location)
 end
 
 -- Backpack stack to take from: the biggest one that fits into "missing", else the smallest bigger one.
+-- The open bank, house storage or guild bank:
+--   { location, countBags, targetBags, name, guildId, moves, startCounts = { [itemId] = n }, moved = { [itemId] = n } }
+-- Amounts are counted once at the start; moves are added up, because the server confirms them a moment later.
+local visit
+
+-- Items taken out of a bank by you or another add-on (e.g. Lazy Writ Crafter for writs): [itemId] = quantity.
+-- That many stay in the backpack: they are not put back by rules or categories (which would start a loop with the
+-- other add-on). The number shrinks as the items are used up; it is forgotten when you log out.
+local keptAfterWithdrawal = {}
+
+-- How many of an item may be deposited from the backpack (all of them minus those taken out of a bank)
+local function GetDepositableCount(itemId)
+    local inBackpack = Utils.CountItemId(BAG_BACKPACK, itemId)
+    local kept = zo_min(keptAfterWithdrawal[itemId] or 0, inBackpack)
+    keptAfterWithdrawal[itemId] = kept > 0 and kept or nil
+    return inBackpack - kept
+end
+Banking.GetDepositableCount = GetDepositableCount
+
+local function OnBackpackChangedAtBank(_, bagId, slotIndex, _, _, _, stackCountChange)
+    local itemId = GetItemId(bagId, slotIndex)
+    -- Ultra Assistant's own moves (deposits, withdrawals by category, splits) are not someone else's
+    local ownMove = visit and visit.currentMove
+    if ownMove and ownMove.itemId == itemId then return end
+    if stackCountChange < 0 then
+        -- used up (crafted, turned in, ...): fewer to keep
+        local kept = keptAfterWithdrawal[itemId]
+        if kept then keptAfterWithdrawal[itemId] = kept + stackCountChange > 0 and kept + stackCountChange or nil end
+        return
+    end
+    local interaction = GetInteractionType()
+    if interaction ~= INTERACTION_BANK and interaction ~= INTERACTION_GUILDBANK then return end
+    keptAfterWithdrawal[itemId] = (keptAfterWithdrawal[itemId] or 0) + stackCountChange
+end
+
 local function FindBackpackSource(itemId, missing, location)
     local bestSlot, bestStack
     Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
@@ -345,11 +381,6 @@ local function FindTargetSlot(bags, itemId, quantity)
     end
 end
 
--- The open bank, house storage or guild bank:
---   { location, countBags, targetBags, name, guildId, moves, startCounts = { [itemId] = n }, moved = { [itemId] = n } }
--- Amounts are counted once at the start; moves are added up, because the server confirms them a moment later.
-local visit
-
 -- One move per step; the next step waits until the game reports the backpack change (or a timeout).
 local RunNextMove
 
@@ -380,6 +411,7 @@ end
 --       isRule (counts towards the item rule's amount)
 local function WaitForMove(move)
     local originalStack = move.originalStack -- read before the move was requested
+    visit.currentMove = move
     local startedAt = GetGameTimeMilliseconds()
     Events.Every("BankingMoveCheck", MOVE_CHECK_INTERVAL_MS, function()
         if not visit or visit.isFinished then return Events.Cancel("BankingMoveCheck") end
@@ -387,6 +419,7 @@ local function WaitForMove(move)
                 or GetSlotStackSize(move.sourceBag, move.sourceSlot) <= originalStack - move.quantity
         if not isDone and GetGameTimeMilliseconds() - startedAt < MOVE_TIMEOUT_MS then return end
         Events.Cancel("BankingMoveCheck")
+        visit.currentMove = nil
         if move.messageId then
             if isDone then
                 visit.transferred = visit.transferred + 1
@@ -427,8 +460,10 @@ local function FindCategoryMove()
         return category ~= nil and categories.moves[category] == wantedMove
     end
     local found
+    if visit.depositsPaused then depositMove = nil end -- crafting writs active: only withdrawals
     Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
-        if Matches(BAG_BACKPACK, slotIndex, depositMove) and CanDeposit(slotIndex, visit.location) then
+        if depositMove and Matches(BAG_BACKPACK, slotIndex, depositMove) and CanDeposit(slotIndex, visit.location)
+                and GetDepositableCount(GetItemId(BAG_BACKPACK, slotIndex)) >= GetSlotStackSize(BAG_BACKPACK, slotIndex) then
             found = { BAG_BACKPACK, slotIndex, storageBags }
             return true
         end
@@ -452,7 +487,7 @@ local function AreItemRulesOnHere()
 end
 
 local function FindNextMove()
-    if not AreItemRulesOnHere() then return end
+    if not AreItemRulesOnHere() or visit.depositsPaused then return end
     for itemId, rule in pairs(GetRules()) do
         local isHere = rule.location == visit.location and (visit.location ~= Banking.LOCATION_GUILD or rule.guildId == visit.guildId)
                 and (rule.houseBag == nil or rule.houseBag == visit.targetBags[1]) -- a rule for one chest: only at that chest
@@ -460,7 +495,7 @@ local function FindNextMove()
             if visit.startCounts[itemId] == nil then
                 visit.startCounts[itemId] = CountInBags(rule.houseBag and { rule.houseBag } or visit.countBags, itemId)
             end
-            local missing = rule.amount - visit.startCounts[itemId] - (visit.moved[itemId] or 0)
+            local missing = zo_min(rule.amount - visit.startCounts[itemId] - (visit.moved[itemId] or 0), GetDepositableCount(itemId))
             if missing > 0 then
                 local slotIndex, stack = FindBackpackSource(itemId, missing, visit.location)
                 if slotIndex then return itemId, slotIndex, stack, zo_min(stack, missing) end
@@ -530,9 +565,18 @@ RunNextMove = function()
     WaitForMove(move)
 end
 
+local function HasCraftingWrit()
+    for questIndex = 1, MAX_JOURNAL_QUESTS do
+        if IsValidQuestIndex(questIndex) and GetJournalQuestType(questIndex) == QUEST_TYPE_CRAFTING then return true end
+    end
+    return false
+end
+
 local function StartVisit(location, countBags, targetBags, name, guildId)
     visit = { location = location, countBags = countBags, targetBags = targetBags, name = name, guildId = guildId,
-              moves = 0, transferred = 0, failed = 0, startCounts = {}, moved = {}, skipped = {} }
+              moves = 0, transferred = 0, failed = 0, startCounts = {}, moved = {}, skipped = {},
+              depositsPaused = GetSettings().pauseDuringWrits and HasCraftingWrit() }
+    if visit.depositsPaused then Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_PAUSED_FOR_WRITS) end
     RunNextMove()
 end
 
@@ -745,6 +789,10 @@ function Banking.UpdateEventRegistrations()
     Events.SetRegistered(settings.destroyExcess.enabled, "BankingDestroyExcess", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackSlotChanged,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
             REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
+    -- items taken out of a bank by you or another add-on are not put back (see keptAfterWithdrawal)
+    Events.Register("BankingWithdrawWatch", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackChangedAtBank,
+            REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
+            REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
     Events.SetRegistered(settings.destroyExcess.enabled, "BankingStationOpened", EVENT_CRAFTING_STATION_INTERACT, OnCraftingStationOpened)
     Events.SetRegistered(settings.destroyExcess.enabled, "BankingStationClosed", EVENT_END_CRAFTING_STATION_INTERACT,
             OnCraftingStationClosed)
@@ -764,6 +812,8 @@ function Banking:BuildMenu(controls)
     local itemsOff = { disabledBy = "items", onChange = Banking.UpdateEventRegistrations }
 
     local list = {
+        Menu.Header(SI_ULTRAASSISTANT_BANKING_HEADER_GENERAL),
+        bind.Checkbox(nil, "pauseDuringWrits", SI_ULTRAASSISTANT_BANKING_PAUSE_WRITS, SI_ULTRAASSISTANT_BANKING_PAUSE_WRITS_TOOLTIP),
         Menu.Header(SI_ULTRAASSISTANT_BANKING_HEADER_RULES),
         Menu.Description(SI_ULTRAASSISTANT_BANKING_RULES_DESCRIPTION),
         bind.Checkbox("items", "enabled", SI_ULTRAASSISTANT_BANKING_RULES_ENABLED, nil, updateEvents),
