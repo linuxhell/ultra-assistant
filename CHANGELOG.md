@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.3
+- Faster banking: count only carried rule items in one pass per bag, check each move every 25 ms and continue merging stacks when storage has no empty slots.
+- Bulk deconstruction: inventory updates no longer restart an active excess queue. Pending destruction requests are tracked per item and rechecked after 15 seconds if the stack remains.
+- Pause excess removal during combat, death and resurrection. Ignore invalid destruction limits and suppress repeated backpack-full warnings.
+
 ## 2.8.2
 - Personal bank rules now deposit up to the target even for items previously marked safe from destruction. New bank withdrawals are tracked separately to prevent deposit loops.
 - Using the last withdrawn item frees later loot for deposit. Rules saved at an open personal bank take effect immediately. Failed deposit slots no longer block other rules.

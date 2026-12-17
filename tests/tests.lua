@@ -1889,4 +1889,250 @@ do
     close()
 end
 
+-- Recheck changes between splitting a stack and destroying it.
+do
+    for _, mode in ipairs({ "removed", "disabled", "locked", "FCOIS", "combat", "dead", "mail", "craft", "full", "silent" }) do
+        reset()
+        local id = 3201
+        UA.settings.Banking.items.rules[id] = { link = "ore", location = "bank", amount = 7, destroyExcess = true }
+        T.Put(BAG_BACKPACK, 0, { itemId = id, link = "ore", stack = 10 })
+        if mode == "full" then T.bagSizes = { [BAG_BACKPACK] = 1 } end
+        if mode == "silent" then T.fireMoveEvents = false end
+        UA.Banking.DestroyBackpackExcess(id)
+        if mode == "removed" then UA.Banking.RemoveRule(id)
+        elseif mode == "disabled" then UA.settings.Banking.destroyExcess.enabled = false
+        elseif mode == "locked" then
+            T.bags[BAG_BACKPACK][0].locked, T.bags[BAG_BACKPACK][1].locked = true, true
+        elseif mode == "FCOIS" then FCOIS = { IsDestroyLocked = function() return true end }
+        elseif mode == "combat" then T.inCombat = true
+        elseif mode == "dead" then T.dead = true
+        elseif mode == "mail" then T.mailOpen = true
+        elseif mode == "craft" then T.interaction = INTERACTION_CRAFT end
+        T.RunUpdates(10)
+        local expected = mode == "silent" and 7 or 10
+        check(UA.Utils.CountItemId(BAG_BACKPACK, id) == expected, "split interrupted: " .. mode)
+        if mode ~= "removed" and mode ~= "silent" then
+            T.inCombat, T.dead, T.mailOpen, T.interaction = false, false, false, INTERACTION_NONE
+            FCOIS, T.bagSizes = nil, nil
+            UA.settings.Banking.destroyExcess.enabled = true
+            for _, item in pairs(T.bags[BAG_BACKPACK]) do item.locked = false end
+            T.RunUpdates(10)
+            check(UA.Utils.CountItemId(BAG_BACKPACK, id) == 7, "resume after: " .. mode)
+        end
+    end
+end
+
+-- Deterministic combinations of bank totals, limits, multiple stacks,
+-- withdrawn quantities and player locks. Compare against independent arithmetic.
+do
+    reset()
+    local seed = 123
+    local function random(bound)
+        seed = seed * 48271 % 2147483647
+        return seed % bound
+    end
+    for case = 1, 500 do
+        T.ResetBags()
+        T.calls, T.chat = {}, {}
+        local id, bank, limit = 3400, random(201), random(601)
+        UA.settings.Banking.items.rules[id] = { link = "ore", location = "bank", amount = limit, destroyExcess = true }
+        if bank > 0 then T.Put(BAG_BANK, 0, { itemId = id, link = "ore", stack = bank }) end
+        local total, locked = 0, 0
+        for slot = 1, 1 + random(5) do
+            local size, protect = 1 + random(200), random(4) == 0
+            T.Put(BAG_BACKPACK, slot, { itemId = id, link = "ore", stack = size, locked = protect })
+            total = total + size
+            if protect then locked = locked + size end
+        end
+        local kept = random(total + 1)
+        UA.characterData.banking.kept[id] = kept
+        local expected = math.min(total, math.max(locked, kept, limit - bank))
+        UA.Banking.DestroyBackpackExcess(id)
+        T.RunUpdates(5)
+        check(UA.Utils.CountItemId(BAG_BACKPACK, id) == expected and UA.Utils.CountItemId(BAG_BANK, id) == bank,
+                "multi-stack case " .. case .. " expected " .. expected)
+    end
+end
+
+-- Bank visit with more configured rules than items in the backpack.
+do
+    reset()
+    local rules = UA.settings.Banking.items.rules
+    ZO_ClearTable(rules)
+    for i = 1, 250 do
+        local id = 5000 + i
+        rules[id] = { link = "material" .. i, location = "bank", amount = 400, destroyExcess = false }
+        if i <= 100 then
+            T.Put(BAG_BANK, i, { itemId = id, stack = 107 })
+            T.Put(BAG_BACKPACK, i, { itemId = id, stack = 1 })
+        end
+    end
+    local read, register = GetItemId, EVENT_MANAGER.RegisterForUpdate
+    local reads, elapsed = 0, 0
+    GetItemId = function(...) reads = reads + 1 return read(...) end
+    function EVENT_MANAGER:RegisterForUpdate(name, delay, callback)
+        if name:find("BankingMoveCheck") then elapsed = elapsed + delay end
+        register(self, name, delay, callback)
+    end
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.RunUpdates(120)
+    T.Fire(EVENT_CLOSE_BANK)
+    GetItemId, EVENT_MANAGER.RegisterForUpdate = read, register
+    print("Bank benchmark: " .. reads .. " item ID reads, " .. elapsed .. " ms first-check intervals")
+    check(reads < 150000 and elapsed <= 2500, "bounded bank scans and first-check intervals")
+    check(#T.CallsOf("RequestMoveItem") == 100, "100 bank merges exactly once each")
+    for i = 1, 100 do
+        check(T.bags[BAG_BANK][i].stack == 108 and not T.bags[BAG_BACKPACK][i], "bank merge " .. i)
+    end
+end
+
+do
+    reset()
+    T.bagSizes = { [BAG_BANK] = 1, [BAG_SUBSCRIBER_BANK] = 0 }
+    T.Put(BAG_BANK, 0, { itemId = 5502, stack = 107 })
+    for i = 1, 2 do
+        UA.settings.Banking.items.rules[5500 + i] = { location = "bank", amount = 400 }
+        T.Put(BAG_BACKPACK, i, { itemId = 5500 + i, stack = 1 })
+    end
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.RunUpdates()
+    T.Fire(EVENT_CLOSE_BANK)
+    check(T.bags[BAG_BACKPACK][1] and T.bags[BAG_BANK][0].stack == 108, "full bank still accepts stack merges")
+end
+
+-- Bulk deconstruction with a simulated clock. Unlike RunUpdates, respect timer
+-- deadlines and let the server acknowledge inventory operations asynchronously.
+do
+    reset()
+    local register, unregister = EVENT_MANAGER.RegisterForUpdate, EVENT_MANAGER.UnregisterForUpdate
+    local destroy, move = DestroyItem, UA.Utils.MoveItem
+    local timers = {}
+    function EVENT_MANAGER:RegisterForUpdate(name, delay, callback)
+        timers[name] = { due = T.now + delay, delay = delay, callback = callback }
+    end
+    function EVENT_MANAGER:UnregisterForUpdate(name) timers[name] = nil end
+    local function advance(ms)
+        local finish = T.now + ms
+        while true do
+            local first
+            for _, timer in pairs(timers) do
+                if timer.due <= finish and (not first or timer.due < first.due) then first = timer end
+            end
+            if not first then break end
+            T.now = first.due
+            first.due = T.now + first.delay
+            first.callback()
+        end
+        T.now = finish
+    end
+    -- Delayed confirmations spanning multiple polls: no concurrent deposits.
+    local inFlight, requests = false, 0
+    UA.Utils.MoveItem = function(src, slot, dst, target, quantity)
+        assert(not inFlight, "overlapping deposits")
+        inFlight, requests = true, requests + 1
+        UA.Events.CallLater("DelayedDeposit", 35 + requests % 5 * 30, function()
+            move(src, slot, dst, target, quantity)
+            inFlight = false
+        end)
+    end
+    for i = 1, 40 do
+        UA.settings.Banking.items.rules[6000 + i] = { location = "bank", amount = 400 }
+        T.Put(BAG_BACKPACK, i, { itemId = 6000 + i, stack = 1 })
+    end
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    advance(8000)
+    T.Fire(EVENT_CLOSE_BANK)
+    check(requests == 40 and not inFlight, "40 deposits with variable confirmation delays")
+    for i = 1, 40 do
+        check(UA.Utils.CountItemId(BAG_BANK, 6000 + i) == 1, "delayed deposit " .. i)
+    end
+    T.ResetBags()
+    local pending, duplicates, destroyed, splits = {}, 0, 0, 0
+    function DestroyItem(bag, slot)
+        if pending[slot] then duplicates = duplicates + 1 return end
+        local item = T.bags[bag][slot]
+        pending[slot] = true
+        UA.Events.CallLater("TestDestroy" .. slot, 1400, function()
+            assert(T.bags[bag][slot] == item, "slot reused before destruction completed")
+            pending[slot] = nil
+            destroyed = destroyed + item.stack
+            destroy(bag, slot)
+            T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, bag, slot, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, -item.stack)
+        end)
+    end
+    UA.Utils.MoveItem = function(src, slot, dst, target, quantity)
+        splits = splits + 1
+        UA.Events.CallLater("TestSplit" .. splits, 550, function()
+            assert(not T.bags[dst][target], "two splits sharing a destination")
+            move(src, slot, dst, target, quantity)
+        end)
+    end
+    UA.Banking.UpdateEventRegistrations()
+    T.bagSizes = { [BAG_BACKPACK] = 61 }
+    local kinds = { ITEMTYPE_ARMOR_TRAIT, ITEMTYPE_STYLE_MATERIAL, ITEMTYPE_ENCHANTING_RUNE_ASPECT,
+                    ITEMTYPE_BLACKSMITHING_MATERIAL, ITEMTYPE_JEWELRY_RAW_TRAIT }
+    local keep = { 0, 2, 7, 10, 10 }
+    T.interaction = INTERACTION_CRAFT
+    T.Fire(EVENT_CRAFTING_STATION_INTERACT, CRAFTING_TYPE_BLACKSMITHING)
+    for wave = 1, 5 do
+        for i = 1, 60 do
+            local id, group = 3000 + i, (i - 1) % 5 + 1
+            if wave == 1 then
+                local link = "material" .. i
+                UA.settings.Banking.items.rules[id] = { link = link, location = "bank",
+                    amount = 100 + (group == 5 and 0 or keep[group]), destroyExcess = true }
+                T.Put(BAG_BANK, i, { itemId = id, link = link, stack = 100, itemType = kinds[group] })
+                newItem(i, { itemId = id, link = link, stack = 2, itemType = kinds[group], locked = group == 5 })
+            else
+                T.bags[BAG_BACKPACK][i].stack = wave * 2
+                if wave ~= 3 then
+                    T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, i, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, 2)
+                end
+            end
+        end
+        advance(300)
+    end
+    advance(2000)
+    check(not next(pending) and destroyed == 0 and splits == 0, "bulk: no operations during crafting")
+    T.interaction = INTERACTION_NONE
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    advance(3000)
+    UA.Banking.CheckAllExcess() -- overlapping scan while the server is still responding
+    T.interaction = INTERACTION_CRAFT
+    advance(3000) -- allow operations already requested to finish
+    local before = destroyed
+    advance(3000)
+    check(destroyed == before, "bulk: queue pauses on returning to a station")
+    T.interaction = INTERACTION_NONE
+    advance(171000)
+    check(duplicates == 0, "bulk: duplicate destruction requests: " .. duplicates)
+    check(destroyed == 252 and not next(pending), "bulk: 252 of 600 destroyed, got " .. destroyed)
+    check(splits == 24, "bulk: exactly 24 partial splits, got " .. splits)
+    for i = 1, 60 do
+        check(UA.Utils.CountItemId(BAG_BACKPACK, 3000 + i) == keep[(i - 1) % 5 + 1]
+                and UA.Utils.CountItemId(BAG_BANK, 3000 + i) == 100, "bulk: exact remainder and untouched bank for " .. i)
+    end
+    -- Simulate a refused destruction. Do not flood the server, but do recover.
+    local attempts = 0
+    local delayedDestroy = DestroyItem
+    DestroyItem = function(bag, slot)
+        attempts = attempts + 1
+        if attempts > 1 then delayedDestroy(bag, slot) end
+    end
+    newItem(1, { itemId = 3001, link = "material1", stack = 4, itemType = kinds[1] })
+    UA.Banking.CheckAllExcess()
+    advance(5000)
+    UA.Banking.CheckAllExcess()
+    check(attempts == 1, "refused request is not repeated on each inventory scan")
+    advance(35000)
+    check(attempts == 2 and destroyed == 256 and duplicates == 0, "refused request retried after cooldown")
+    -- Invalid imported thresholds must never authorize destruction.
+    UA.settings.Banking.items.rules[3001].amount = -1
+    newItem(1, { itemId = 3001, link = "material1", stack = 2, itemType = kinds[1] })
+    advance(20000)
+    check(attempts == 2, "invalid destruction threshold ignored")
+    EVENT_MANAGER.RegisterForUpdate, EVENT_MANAGER.UnregisterForUpdate = register, unregister
+    DestroyItem, UA.Utils.MoveItem = destroy, move
+end
+
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))
