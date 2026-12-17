@@ -86,7 +86,7 @@ end
 -- "Destroy cheap junk": should this item, marked as junk (by a rule, the permanent list, by hand or by another
 -- add-on), be destroyed? Value = merchant price of the whole stack, as the inventory shows it.
 function Junk.ShouldDestroyJunk(item, settings, stolenSettings)
-    if item.kind == nil or ItemKinds.LAUNDER_ONLY[item.kind] or item.isLocked or item.isProtected then return false end
+    if item.kind == nil or item.isCrown or ItemKinds.LAUNDER_ONLY[item.kind] or item.isLocked or item.isProtected then return false end
     if ItemKinds.IsQuestProtected(item, settings.questProtection) then return false end
     if item.isStolen and not stolenSettings.enabled then return false end
     local destroy = item.isStolen and stolenSettings.destroy or settings.destroy
@@ -94,7 +94,7 @@ function Junk.ShouldDestroyJunk(item, settings, stolenSettings)
 end
 
 function Junk.Evaluate(item, settings, stolenSettings)
-    if item.kind == nil then return nil end -- items that are never touched (e.g. Wabbajack)
+    if item.kind == nil or item.isCrown then return nil end -- items that are never touched (Wabbajack, Crown Store items)
     if ItemKinds.LAUNDER_ONLY[item.kind] then return nil end -- e.g. Wondrous Nowhere Keys: at most laundered
     if item.isCrafted or item.isLocked or item.isProtected then return nil end
     -- items taken from the bank, mail or guild store, or bought: only the player's own permanent junk list applies
@@ -167,6 +167,7 @@ function Junk.GetItemFacts(bagId, slotIndex)
         isSet = hasSet,
         isCrafted = IsItemLinkCrafted(itemLink),
         isLocked = IsItemPlayerLocked(bagId, slotIndex),
+        isCrown = Junk.IsCrownItem(bagId, slotIndex),
         isProtected = UA.FCOIS.IsSellLocked(bagId, slotIndex),
         isCompanion = GetItemLinkActorCategory(itemLink) == GAMEPLAY_ACTOR_CATEGORY_COMPANION,
         isUncollectedSetPiece = IsItemLinkSetCollectionPiece(itemLink) and not IsItemSetCollectionPieceUnlocked(GetItemLinkItemId(itemLink)),
@@ -192,8 +193,15 @@ local function MarkAsJunk(bagId, slotIndex, itemLink)
 end
 
 -- Destroys a whole slot unless the item is locked or protected by FCO ItemSaver. Returns true when destroyed.
+-- Crown Store and crown crate items (bought with crowns) are never marked as junk or destroyed by Ultra Assistant
+function Junk.IsCrownItem(bagId, slotIndex)
+    return IsItemFromCrownStore(bagId, slotIndex) or IsItemFromCrownCrate(bagId, slotIndex)
+end
+
 function Junk.DestroySlot(bagId, slotIndex)
-    if IsItemPlayerLocked(bagId, slotIndex) or UA.FCOIS.IsDestroyLocked(bagId, slotIndex) then return false end
+    if IsItemPlayerLocked(bagId, slotIndex) or UA.FCOIS.IsDestroyLocked(bagId, slotIndex) or Junk.IsCrownItem(bagId, slotIndex) then
+        return false
+    end
     local itemLink = Utils.GetItemLink(bagId, slotIndex)
     local quantity = GetSlotStackSize(bagId, slotIndex)
     DestroyItem(bagId, slotIndex)

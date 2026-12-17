@@ -413,7 +413,7 @@ function RepairItemWithRepairKit(bagId, slotIndex, kitBag, kitSlot)
     if kit.stack == 0 then T.bags[kitBag][kitSlot] = nil end
 end
 function IsItemSoulGem(_, bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.gem ~= nil end
-function IsItemFromCrownStore(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.gem == "crown" or false end
+function IsItemFromCrownStore(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and (s.gem == "crown" or s.crownStore == true) or false end
 function IsItemChargeable(bagId, slotIndex) return slot(bagId, slotIndex).maxCharges ~= nil end
 function GetChargeInfoForItem(bagId, slotIndex) local s = slot(bagId, slotIndex); return s.charges, s.maxCharges end
 function ChargeItemWithSoulGem(bagId, slotIndex, gemBag, gemSlot)

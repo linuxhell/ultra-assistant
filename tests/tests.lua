@@ -2288,4 +2288,24 @@ do
     T.Fire(EVENT_CLOSE_BANK)
 end
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Right-click: the buff entry comes first; Crown Store items are never marked as junk or destroyed
+
+do
+    reset()
+    T.Put(BAG_BACKPACK, 1, { itemId = 2201, link = "brew", itemType = ITEMTYPE_DRINK, stack = 87 })
+    local entries = UA.ContextMenu.GetEntries(BAG_BACKPACK, 1)
+    check(entries[1].label == "Keep this food's buff up", "buff entry first: " .. entries[1].label)
+    T.Put(BAG_BACKPACK, 2, { itemId = 2202, link = "crownDrink", itemType = ITEMTYPE_DRINK, stack = 1, sellValue = 0, junk = true, crownStore = true })
+    UA.settings.Junk.destroy.enabled, UA.settings.Junk.destroy.maxValue = true, 39
+    UA.Junk.DestroyCheapJunk()
+    T.RunUpdates()
+    check(T.bags[BAG_BACKPACK][2] ~= nil, "Crown Store item never destroyed, even when marked as junk")
+    check(UA.Junk.DestroySlot(BAG_BACKPACK, 2) == false, "DestroySlot refuses Crown Store items")
+    UA.settings.Junk.permanent.items[2203] = "crownScroll"
+    newItem(3, { itemId = 2203, link = "crownScroll", itemType = ITEMTYPE_CROWN_ITEM, stack = 1, crownStore = true })
+    check(T.bags[BAG_BACKPACK][3] and not T.bags[BAG_BACKPACK][3].junk, "Crown Store item not marked as junk, even on the permanent list")
+    UA.settings.Junk.destroy.enabled = false
+end
+
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

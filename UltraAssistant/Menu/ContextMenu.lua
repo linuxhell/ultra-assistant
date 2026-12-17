@@ -15,12 +15,31 @@ function ContextMenu.GetEntries(bagId, slotIndex)
     local itemId = GetItemId(bagId, slotIndex)
     if itemId == 0 then return nil end
 
+    local entries = {}
+    -- first, so it stays visible when the menu opens near the bottom of the screen
+    -- food / drink and other long buffs (only for items in the backpack, which can be used)
+    local Consume = UA.Consume
+    local buffKey = bagId == BAG_BACKPACK and ((Consume.IsFood(bagId, slotIndex) and Consume.BUFF_FOOD)
+            or (Consume.IsEffectItem(bagId, slotIndex) and Consume.BUFF_EFFECT))
+    if buffKey then
+        if Consume.GetChosenItemId(buffKey) == itemId then
+            entries[#entries + 1] = {
+                label = GetString(SI_ULTRAASSISTANT_CONTEXT_STOP_BUFF),
+                callback = function() Consume.StopBuff(buffKey) end,
+            }
+        else
+            entries[#entries + 1] = {
+                label = GetString(buffKey == Consume.BUFF_FOOD and SI_ULTRAASSISTANT_CONTEXT_CHOOSE_FOOD or SI_ULTRAASSISTANT_CONTEXT_CHOOSE_EFFECT),
+                callback = function() Consume.ChooseBuffItem(buffKey, bagId, slotIndex) end,
+            }
+        end
+        entries[#entries + 1] = { label = "-", callback = function() end }
+    end
+
     local rule = UA.Banking.GetRule(itemId)
-    local entries = {
-        {
-            label = GetString(rule and SI_ULTRAASSISTANT_CONTEXT_EDIT_RULE or SI_ULTRAASSISTANT_CONTEXT_ADD_RULE),
-            callback = function() UA.ItemRuleDialog.Show(bagId, slotIndex) end,
-        },
+    entries[#entries + 1] = {
+        label = GetString(rule and SI_ULTRAASSISTANT_CONTEXT_EDIT_RULE or SI_ULTRAASSISTANT_CONTEXT_ADD_RULE),
+        callback = function() UA.ItemRuleDialog.Show(bagId, slotIndex) end,
     }
     if rule then
         entries[#entries + 1] = {
@@ -49,24 +68,6 @@ function ContextMenu.GetEntries(bagId, slotIndex)
         }
     end
 
-    -- food / drink and other long buffs (only for items in the backpack, which can be used)
-    local Consume = UA.Consume
-    local buffKey = bagId == BAG_BACKPACK and ((Consume.IsFood(bagId, slotIndex) and Consume.BUFF_FOOD)
-            or (Consume.IsEffectItem(bagId, slotIndex) and Consume.BUFF_EFFECT))
-    if buffKey then
-        entries[#entries + 1] = { label = "-", callback = function() end }
-        if Consume.GetChosenItemId(buffKey) == itemId then
-            entries[#entries + 1] = {
-                label = GetString(SI_ULTRAASSISTANT_CONTEXT_STOP_BUFF),
-                callback = function() Consume.StopBuff(buffKey) end,
-            }
-        else
-            entries[#entries + 1] = {
-                label = GetString(buffKey == Consume.BUFF_FOOD and SI_ULTRAASSISTANT_CONTEXT_CHOOSE_FOOD or SI_ULTRAASSISTANT_CONTEXT_CHOOSE_EFFECT),
-                callback = function() Consume.ChooseBuffItem(buffKey, bagId, slotIndex) end,
-            }
-        end
-    end
     return entries
 end
 

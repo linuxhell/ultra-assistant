@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.7
+- Right-click menu: *Keep this food's buff up* / *Stop keeping this buff up* is now the first entry of the Ultra
+  Assistant submenu, so it stays visible when the menu opens near the bottom of the screen.
+- Safety: Crown Store and crown crate items are never marked as junk or destroyed by Ultra Assistant (any rule,
+  the permanent list, cheap junk, banking).
+
 ## 2.8.6
 - Also check backpack excess after loot, store and mailbox closure, full inventory refreshes, combat and revival. Existing protections still apply.
 
