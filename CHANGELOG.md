@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.8.6
+- Also check backpack excess after loot, store and mailbox closure, full inventory refreshes, combat and revival. Existing protections still apply.
+
 ## 2.8.5
 - Check backpack excess 100 ms after inventory changes, bank closure or leaving a crafting station. The 15-second scan remains a fallback.
 - On first activation, clear old material protection for unlocked deconstruction materials with an enabled positive destruction target already met in the personal bank. Preserve recorded withdrawals. Old saves cannot distinguish untracked withdrawals, purchases or mail from stale protection.

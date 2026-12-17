@@ -2131,6 +2131,36 @@ do
     ZO_ClearTable(data.kept)
     ZO_ClearTable(data.withdrawn)
     ZO_ClearTable(UA.settings.Banking.items.rules)
+    -- Several sources can send a single refresh or only a closing event.
+    UA.Banking.UpdateEventRegistrations()
+    local sourceRule = { location = "bank", amount = 200, destroyExcess = true }
+    UA.settings.Banking.items.rules[7401] = sourceRule
+    T.Put(BAG_BANK, 0, { itemId = 7401, stack = 200 })
+    for _, event in ipairs({ EVENT_LOOT_CLOSED, EVENT_INVENTORY_FULL_UPDATE, EVENT_PLAYER_COMBAT_STATE,
+                              EVENT_PLAYER_ALIVE, EVENT_MAIL_CLOSE_MAILBOX, EVENT_CLOSE_STORE }) do
+        T.Put(BAG_BACKPACK, 5, { itemId = 7401, stack = 3, itemType = ITEMTYPE_ARMOR_TRAIT })
+        T.Fire(event, false)
+        advance(150)
+        check(UA.Utils.CountItemId(BAG_BACKPACK, 7401) == 0, "immediate excess check on event " .. event)
+        advance(500)
+    end
+    for _, source in ipairs({ "mail", "vendor", "trading", "bank" }) do
+        T.mailOpen = source == "mail"
+        T.interaction = ({ vendor = INTERACTION_VENDOR, trading = INTERACTION_TRADINGHOUSE, bank = INTERACTION_BANK })[source] or INTERACTION_NONE
+        newItem(5, { itemId = 7401, stack = 3, itemType = ITEMTYPE_ARMOR_TRAIT })
+        T.interaction, T.mailOpen = INTERACTION_NONE, false
+        T.Fire(EVENT_INVENTORY_FULL_UPDATE)
+        advance(700)
+        check(UA.Utils.CountItemId(BAG_BACKPACK, 7401) == 3, "preserve new protected gain from " .. source)
+        T.bags[BAG_BACKPACK][5] = nil
+        T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, 5, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, -3)
+    end
+    newItem(5, { itemId = 7401, stack = 1, itemType = ITEMTYPE_ARMOR_TRAIT })
+    advance(150)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 7401) == 0, "ordinary loot without any closing event")
+    advance(600)
+    T.ResetBags()
+    UA.settings.Banking.items.rules[7401] = nil
     -- Delayed confirmations spanning multiple polls: no concurrent deposits.
     local inFlight, requests = false, 0
     UA.Utils.MoveItem = function(src, slot, dst, target, quantity)

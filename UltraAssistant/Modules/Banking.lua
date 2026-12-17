@@ -1015,8 +1015,13 @@ function Banking.UpdateEventRegistrations()
     Events.Register("BankingSnapshot", EVENT_PLAYER_ACTIVATED, RememberBackpack)
     Events.Register("BankingBackpack", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackChanged,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK)
-    Events.SetRegistered(settings.destroyExcess.enabled, "BankingExcessOnLogin", EVENT_PLAYER_ACTIVATED, ScheduleExcessCheck)
-    Events.SetRegistered(settings.destroyExcess.enabled, "BankingExcessAfterCraft", EVENT_END_CRAFTING_STATION_INTERACT, ScheduleExcessCheck)
+    -- Some rewards are merged without individual slot events. Coalesce all
+    -- close/refresh notifications through the same guarded inventory check.
+    for _, event in ipairs({ EVENT_PLAYER_ACTIVATED, EVENT_END_CRAFTING_STATION_INTERACT, EVENT_LOOT_CLOSED,
+            EVENT_INVENTORY_FULL_UPDATE, EVENT_MAIL_CLOSE_MAILBOX, EVENT_CLOSE_STORE,
+            EVENT_PLAYER_COMBAT_STATE, EVENT_PLAYER_ALIVE }) do
+        Events.SetRegistered(settings.destroyExcess.enabled, "BankingExcess_" .. event, event, ScheduleExcessCheck)
+    end
     Events.Cancel("BankingExcessTimer")
     if settings.destroyExcess.enabled then Events.Every("BankingExcessTimer", EXCESS_CHECK_INTERVAL_MS, CheckAllExcess) end
 end
