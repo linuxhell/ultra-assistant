@@ -251,7 +251,11 @@ function T.RunUpdates(rounds)
         for _, callback in ipairs(pending) do callback() end
     end
 end
+function IsBankOpen() return T.openBank ~= nil end
+function GetBankingBag() return T.openBank end
 function T.Fire(event, ...)
+    if event == EVENT_OPEN_BANK then T.openBank = ... end
+    if event == EVENT_CLOSE_BANK then T.openBank = nil end
     local args = { ... }
     for _, handler in pairs(T.handlers[event] or {}) do
         local passes = true

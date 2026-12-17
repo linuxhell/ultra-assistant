@@ -11,7 +11,7 @@ local strings = {
     SI_BINDING_NAME_ULTRAASSISTANT_OPEN_SETTINGS = "Open the settings",
 
     -- Slash command
-    SI_ULTRAASSISTANT_SLASH_HELP = "/ua - settings, /ua rules - window with banking rules, permanent junk and shopping list (/ua bank, /ua junk, /ua shop open its tabs), /ua home - primary house, /ua help - this help",
+    SI_ULTRAASSISTANT_SLASH_HELP = "/ua - settings, /ua rules - window with banking rules, permanent junk and shopping list (/ua bank, /ua junk, /ua shop open its tabs), /ua bankstatus - bank diagnostics, /ua home - primary house, /ua help - this help",
     SI_ULTRAASSISTANT_SLASH_DEBUG_ON = "Debug messages on.",
     SI_ULTRAASSISTANT_SLASH_DEBUG_OFF = "Debug messages off.",
 
@@ -196,6 +196,9 @@ local strings = {
     SI_ULTRAASSISTANT_BANKING_LOCATION_HOUSE_CHEST = "House storage: <<1>>",
     SI_ULTRAASSISTANT_BANKING_LOCATION_VAULT = "Furnishing vault",
     SI_ULTRAASSISTANT_BANKING_LOCATION_GUILD = "Guild bank: <<1>>",
+    SI_ULTRAASSISTANT_BANKING_STATUS = "v<<1>> | Personal bank open=<<2>>, bank rules enabled=<<3>>, writ pause=<<4>>, categories enabled=<<5>>, failed moves=<<6>>",
+    SI_ULTRAASSISTANT_BANKING_STATUS_ITEM = "<<1>> bank <<2>>/<<3>>, backpack <<4>>, junk/stolen/protected <<5>>, reserved withdrawals <<6>>",
+    SI_ULTRAASSISTANT_BANKING_STATUS_EMPTY = "No backpack item matches a personal bank rule.",
     SI_ULTRAASSISTANT_BANKING_CHAT_RULE_SAVED = "Banking rule for <<1>>: keep <<2>> in <<3>>.",
     SI_ULTRAASSISTANT_BANKING_CHAT_RULE_REMOVED = "Banking rule for <<1>> removed.",
     SI_ULTRAASSISTANT_BANKING_CHAT_RULES_CLEARED = "All banking rules were deleted.",

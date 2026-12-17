@@ -84,6 +84,7 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 - `/ua`: open the settings
 - `/ua rules`: open the rules window (banking rules, permanent junk, shopping list: edit or remove each entry)
 - `/ua bank`, `/ua junk`, `/ua shop`: open the rules window on that tab
+- `/ua bankstatus`: show the version, personal bank availability, settings and backpack items matching personal bank rules, including deposit restrictions
 - `/ua home`: travel to your primary house
 - `/ua help`: list the commands
 

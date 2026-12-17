@@ -1889,6 +1889,65 @@ do
     close()
 end
 
+-- Personal bankers and assistants use the same bag. Delayed readiness, missed
+-- events, duplicate notifications and old saved protection must all be safe.
+do
+    local function setup()
+        reset()
+        UA.settings.Banking.items.rules[7101] = { location = "bank", amount = 400, destroyExcess = true }
+        T.Put(BAG_BANK, 0, { itemId = 7101, link = "Denata", stack = 107 })
+        T.Put(BAG_BACKPACK, 1, { itemId = 7101, link = "Denata", stack = 1 })
+        UA.characterData.banking.kept[7101] = 1
+    end
+    setup()
+    T.openBank = BAG_BANK
+    T.RunUpdates(10)
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.RunUpdates(10)
+    check(T.bags[BAG_BANK][0].stack == 108 and #T.CallsOf("RequestMoveItem") == 1, "missing open event, then duplicate notification")
+    T.Fire(EVENT_CLOSE_BANK)
+
+    setup()
+    T.Fire(EVENT_OPEN_BANK, nil)
+    T.RunUpdates(5)
+    check(#T.CallsOf("RequestMoveItem") == 0, "no transfer before bank readiness")
+    T.openBank = BAG_BANK
+    T.RunUpdates(10)
+    check(T.bags[BAG_BANK][0].stack == 108, "bank ready after opening notification")
+    T.Fire(EVENT_CLOSE_BANK)
+
+    setup()
+    local move, attempts = UA.Utils.MoveItem, 0
+    UA.Utils.MoveItem = function(...)
+        attempts = attempts + 1
+        if attempts > 1 then move(...) end
+    end
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.now = T.now + 3100
+    T.RunUpdates(10)
+    UA.Utils.MoveItem = move
+    check(attempts == 2 and T.bags[BAG_BANK][0].stack == 108, "retry refused first move once")
+    T.Fire(EVENT_CLOSE_BANK)
+
+    setup()
+    UA.settings.General.silentMode = true
+    UA.characterData.banking.withdrawn[7101] = 1
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.RunUpdates(10)
+    SLASH_COMMANDS["/ua"]("bankstatus")
+    check(T.ChatContains("v" .. UA.version) and T.ChatContains("Personal bank open=true") and T.ChatContains("bank 107/400")
+            and T.ChatContains("reserved withdrawals 1"), "bank status explains blocked item even in silent mode")
+    check(#T.CallsOf("RequestMoveItem") == 0, "status does not move a protected withdrawal")
+    T.Fire(EVENT_CLOSE_BANK)
+    UA.settings.General.silentMode = false
+
+    setup()
+    T.openBank = BAG_HOUSE_BANK_ONE
+    T.RunUpdates(10)
+    check(#T.CallsOf("RequestMoveItem") == 0, "watcher ignores house storage")
+    T.Fire(EVENT_CLOSE_BANK)
+end
+
 -- Recheck changes between splitting a stack and destroying it.
 do
     for _, mode in ipairs({ "removed", "disabled", "locked", "FCOIS", "combat", "dead", "mail", "craft", "full", "silent" }) do
@@ -2133,6 +2192,23 @@ do
     check(attempts == 2, "invalid destruction threshold ignored")
     EVENT_MANAGER.RegisterForUpdate, EVENT_MANAGER.UnregisterForUpdate = register, unregister
     DestroyItem, UA.Utils.MoveItem = destroy, move
+end
+
+-- Upgrade from a 2.8.1 character save with no separate withdrawal counters.
+do
+    reset()
+    UA.characterData.banking.withdrawn = nil
+    UA.characterData.banking.kept[7201] = 1
+    UA.settings.Banking.items.rules[7201] = { location = "bank", amount = 400, destroyExcess = true }
+    UA.Settings.Load()
+    check(UA.characterData.banking.kept[7201] == 1 and UA.characterData.banking.withdrawn[7201] == nil,
+            "upgrade preserves protection without inventing a withdrawal")
+    T.Put(BAG_BANK, 0, { itemId = 7201, link = "Denata", stack = 107 })
+    T.Put(BAG_BACKPACK, 1, { itemId = 7201, link = "Denata", stack = 1 })
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.RunUpdates(10)
+    check(T.bags[BAG_BANK][0].stack == 108, "upgraded bank rule still deposits the rune")
+    T.Fire(EVENT_CLOSE_BANK)
 end
 
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

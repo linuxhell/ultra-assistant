@@ -471,6 +471,12 @@ end
 -- One move per step; the next step waits until the game reports the backpack change (or a timeout).
 local RunNextMove
 
+local function PersonalBankOpen()
+    if not IsBankOpen() then return false end
+    local bag = GetBankingBag()
+    return bag == BAG_BANK or bag == BAG_SUBSCRIBER_BANK
+end
+
 local function FinishVisit()
     if not visit or visit.isFinished then return end
     if GetSettings().chat.showMoves and visit.transferred > 0 then
@@ -487,6 +493,19 @@ local function FinishVisit()
     end
     Events.Cancel("BankingMoveCheck")
     visit.isFinished = true
+    -- A banker may reject the first request while opening. Retry a completely
+    -- failed visit once, from live counts, without repeating currency transfers.
+    if visit.location == Banking.LOCATION_BANK and visit.failed > 0 and visit.transferred == 0
+            and not visit.retried and visit.moves < MAX_MOVES_PER_VISIT then
+        local failedVisit = visit
+        visit.retried = true
+        Events.CallLater("BankingRetry", 500, function()
+            if visit ~= failedVisit or not visit.isFinished or not PersonalBankOpen() then return end
+            visit.skipped, visit.failed, visit.isFinished = {}, 0, false
+            visit.depositsPaused = GetSettings().pauseDuringWrits and Utils.HasCraftingWrit()
+            RunNextMove()
+        end)
+    end
 end
 
 local function GetIconLink(itemLink)
@@ -700,12 +719,15 @@ ResumeBankRules = function()
     RunNextMove()
 end
 
+local personalStarted = false
 local function EndVisit()
+    personalStarted = false
     if not visit then return end
     if visit.location ~= Banking.LOCATION_BANK then
         RememberStoredCounts(visit.location, visit.guildId)
     end
     FinishVisit()
+    Events.Cancel("BankingRetry")
     visit = nil
 end
 
@@ -740,6 +762,7 @@ end
 
 local function OnOpenBank(_, bankBag)
     local items = GetSettings().items
+    if not bankBag then return end
     -- the furnishing vault counts as house storage for IsHouseBankBag, so it is checked first
     if IsFurnitureVault(bankBag) then
         if (items.enabled and items.vault) or GetSettings().categories.enabled then
@@ -753,10 +776,50 @@ local function OnOpenBank(_, bankBag)
         end
         return
     end
+    if personalStarted or not PersonalBankOpen() then return end
+    personalStarted = true
     BalanceCurrencies()
     if (items.enabled and items.bank) or GetSettings().categories.enabled then
         StartVisit(Banking.LOCATION_BANK, BANK_BAGS, BANK_BAGS, GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_BANK))
     end
+end
+
+-- Recover if the add-on loaded inside the bank, or EVENT_OPEN_BANK arrived
+-- before the personal bank was ready. Never infer a bank from an NPC name.
+local function CheckPersonalBank()
+    if PersonalBankOpen() then
+        if not personalStarted and not visit then OnOpenBank(nil, GetBankingBag()) end
+    elseif personalStarted then
+        EndVisit()
+    end
+end
+
+function Banking.PrintBankStatus()
+    local settings = GetSettings()
+    local open = PersonalBankOpen()
+    local paused = settings.pauseDuringWrits and Utils.HasCraftingWrit()
+    local rules, matched, seen = GetRules(), 0, {}
+    Utils.PrintAlways(SI_ULTRAASSISTANT_BANKING_STATUS, UA.version, tostring(open),
+            tostring(settings.items.enabled and settings.items.bank), tostring(paused),
+            tostring(settings.categories.enabled), visit and visit.failed or 0)
+    Utils.ForEachSlot(BAG_BACKPACK, function(slot)
+        local id = GetItemId(BAG_BACKPACK, slot)
+        local rule = rules[id]
+        if not rule or rule.location ~= Banking.LOCATION_BANK or seen[id] then return end
+        seen[id], matched = true, matched + 1
+        local available = 0
+        Utils.ForEachSlot(BAG_BACKPACK, function(index)
+            if GetItemId(BAG_BACKPACK, index) == id and CanDeposit(index, Banking.LOCATION_BANK) then
+                available = available + GetSlotStackSize(BAG_BACKPACK, index)
+            end
+        end)
+        local total = Utils.CountItemId(BAG_BACKPACK, id)
+        local reserved = UA.characterData.banking.withdrawn[id] or 0
+        local bank = CountInBags(BANK_BAGS, id)
+        Utils.PrintAlways(SI_ULTRAASSISTANT_BANKING_STATUS_ITEM, Utils.GetItemLink(BAG_BACKPACK, slot),
+                bank, rule.amount, total, total - available, zo_min(reserved, total))
+    end)
+    if matched == 0 then Utils.PrintAlways(SI_ULTRAASSISTANT_BANKING_STATUS_EMPTY) end
 end
 
 local function OnGuildBankReady()
@@ -784,7 +847,7 @@ local EXCESS_CHECK_DELAY_MS = 1000
 local EXCESS_CHECK_INTERVAL_MS = 15000
 
 local function IsBusy()
-    return visit ~= nil or GetInteractionType() ~= INTERACTION_NONE or SCENE_MANAGER:IsShowing("mailInbox")
+    return visit ~= nil or IsBankOpen() or GetInteractionType() ~= INTERACTION_NONE or SCENE_MANAGER:IsShowing("mailInbox")
             or IsUnitInCombat("player") or IsUnitDead("player") or IsUnitReincarnating("player") or pendingSplit ~= nil
 end
 
@@ -916,6 +979,7 @@ Banking.ScheduleExcessCheck = ScheduleExcessCheck
 
 function Banking.UpdateEventRegistrations()
     local settings = GetSettings()
+    Events.Every("BankingOpenCheck", 500, CheckPersonalBank)
     Events.Register("BankingOpenBank", EVENT_OPEN_BANK, OnOpenBank)
     Events.Register("BankingCloseBank", EVENT_CLOSE_BANK, EndVisit)
     Events.SetRegistered((settings.items.enabled and settings.items.guild) or settings.categories.enabled,

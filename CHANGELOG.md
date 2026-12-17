@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.4
+- Detect an open personal bank even after a missing or early opening event. Retry a completely failed visit once while the same bank stays open.
+- Use /ua bankstatus to see the loaded version, personal bank detection, rules, writ pause, failed transfers and item counts even in silent mode.
+
 ## 2.8.3
 - Faster banking: count only carried rule items in one pass per bag, check each move every 25 ms and continue merging stacks when storage has no empty slots.
 - Bulk deconstruction: inventory updates no longer restart an active excess queue. Pending destruction requests are tracked per item and rechecked after 15 seconds if the stack remains.

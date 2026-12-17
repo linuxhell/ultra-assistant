@@ -40,6 +40,10 @@ function Settings.Load()
     UA.characterData = ZO_SavedVars:NewCharacterIdSettings(UA.savedVariablesName, UA.savedVariablesVersion, "CharacterData",
             { consume = { buffs = {} }, banking = { kept = {}, withdrawn = {} } }, worldName)
 
+    -- Older character saves may have only the original protection counts.
+    local banking = UA.characterData.banking
+    banking.withdrawn = banking.withdrawn or {}
+
     if character.useCharacterSettings then
         -- first time: start with a copy of the account settings
         if next(character.settings) == nil then
