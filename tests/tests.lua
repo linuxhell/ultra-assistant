@@ -21,6 +21,7 @@ local function reset()
     FCOIS = nil
     UA.Settings.Replace(UA.Settings.defaults)
     ZO_ClearTable(UA.characterData.banking.kept)
+    ZO_ClearTable(UA.characterData.banking.withdrawn)
     UA.Banking.UpdateEventRegistrations()
 end
 
@@ -1805,6 +1806,87 @@ do
     T.Fire(EVENT_CLOSE_BANK)
     T.RunUpdates(10)
     check(UA.Utils.CountItemId(BAG_BACKPACK, 2201) == 0, "only backpack excess removed after closing the bank")
+end
+
+-- Individual bank rules: destruction protection is not a deposit veto.
+do
+    reset()
+    local rules = UA.settings.Banking.items.rules
+    local function rune(name, id, count)
+        return { link = name, itemId = id, stack = count, maxStack = 200, itemType = ITEMTYPE_ENCHANTING_RUNE_ASPECT }
+    end
+    local function bank()
+        T.interaction = INTERACTION_BANK
+        T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+        T.RunUpdates()
+    end
+    local function close()
+        T.Fire(EVENT_CLOSE_BANK)
+        T.interaction = INTERACTION_NONE
+    end
+    rules[2301] = { link = "Denata", location = "bank", amount = 400, destroyExcess = true }
+    rules[2302] = { link = "Jayde", location = "bank", amount = 400, destroyExcess = true }
+    T.Put(BAG_BANK, 0, rune("Denata", 2301, 107))
+    T.Put(BAG_BACKPACK, 1, rune("Denata", 2301, 1))
+    UA.characterData.banking.kept[2301] = 1 -- saved before the upgrade
+    T.mailOpen = true
+    newItem(2, rune("Jayde", 2302, 1))
+    T.mailOpen = false
+    bank()
+    check(T.bags[BAG_BANK][0].stack == 108 and not T.bags[BAG_BACKPACK][1], "Denata: 107 + 1 under a 400 rule")
+    check(UA.Utils.CountItemId(BAG_BANK, 2302) == 1, "Jayde from mail deposited by explicit rule")
+    close()
+    check(#T.CallsOf("DestroyItem") == 0, "nothing destroyed under the limit")
+    check(not UA.characterData.banking.kept[2301], "deposited rune no longer protects future loot")
+    T.bags[BAG_BANK][0].stack = 200
+    T.Put(BAG_SUBSCRIBER_BANK, 0, rune("Denata", 2301, 199))
+    newItem(1, rune("Denata", 2301, 3))
+    bank()
+    check(T.bags[BAG_SUBSCRIBER_BANK][0].stack == 200 and UA.Utils.CountItemId(BAG_BACKPACK, 2301) == 2,
+            "399 across bank bags: deposit just one")
+    close()
+    T.RunUpdates()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 2301) == 0 and T.ChatContains("Destroyed 2x Denata"),
+            "destroy just the two excess runes after close")
+
+    reset()
+    T.Put(BAG_BANK, 0, rune("Denata", 2301, 107))
+    T.Put(BAG_BACKPACK, 1, rune("Denata", 2301, 1))
+    bank()
+    UA.Banking.SetRule(2301, { link = "Denata", location = "bank", amount = 400, destroyExcess = true })
+    T.RunUpdates()
+    check(T.bags[BAG_BANK][0].stack == 108, "apply rule saved while the bank is already open")
+    close()
+
+    reset()
+    UA.settings.Banking.items.rules[2303] = { link = "Denata", location = "bank", amount = 400, destroyExcess = true }
+    T.Put(BAG_BANK, 0, rune("Denata", 2303, 107))
+    bank()
+    newItem(3, rune("Denata", 2303, 1))
+    close()
+    T.bags[BAG_BACKPACK][3] = nil
+    T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, 3, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, -1)
+    newItem(4, rune("Denata", 2303, 1))
+    bank()
+    check(T.bags[BAG_BANK][0].stack == 108, "last withdrawn rune used up does not block later loot")
+    close()
+
+    reset()
+    UA.settings.Banking.items.rules[2304] = { link = "Jayde", location = "bank", amount = 400, destroyExcess = true }
+    T.Put(BAG_BACKPACK, 1, rune("Jayde", 2304, 2))
+    T.Put(BAG_BACKPACK, 2, rune("Jayde", 2304, 1))
+    local originalMove = UA.Utils.MoveItem
+    local rejected = 0
+    UA.Utils.MoveItem = function(bag, slot, ...)
+        if slot == 1 then rejected = rejected + 1 return end
+        originalMove(bag, slot, ...)
+    end
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.now = T.now + 3100
+    T.RunUpdates(10)
+    UA.Utils.MoveItem = originalMove
+    check(rejected == 1 and UA.Utils.CountItemId(BAG_BANK, 2304) == 1, "skip timed out slot and deposit next stack")
+    close()
 end
 
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

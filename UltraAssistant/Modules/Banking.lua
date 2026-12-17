@@ -152,10 +152,13 @@ function Banking.GetRule(itemId)
     return GetRules()[itemId]
 end
 
+local ResumeBankRules
+
 function Banking.SetRule(itemId, rule)
     GetRules()[itemId] = rule
     Utils.PrintAlways(SI_ULTRAASSISTANT_BANKING_CHAT_RULE_SAVED, rule.link, rule.amount, Banking.GetLocationName(rule))
     UA.FireRulesChanged()
+    if rule.location == Banking.LOCATION_BANK then ResumeBankRules() end
     -- already above the amount (e.g. the bank holds it all): the backpack part goes right away, once the dialog is closed
     Banking.ScheduleExcessCheck()
 end
@@ -318,8 +321,8 @@ local visit
 
 -- Items you did not loot are kept in the backpack: taken out of a bank (by you or an add-on such as Lazy Writ
 -- Crafter), bought, from the mail, or crafted (e.g. for writs). [itemId] = quantity, saved per character. They are
--- never destroyed above a rule's amount and never put back into a bank by rules or categories (that would start a
--- loop with the other add-on). The number shrinks as the items are used up.
+-- protected from destruction and automatic category moves. Explicit personal bank rules only exclude
+-- actual withdrawals to avoid a loop with writ add-ons. Older kept counts have no source information.
 -- What deconstructing or refining gives is not kept: it counts like loot.
 local DECONSTRUCTION_RESULT_CATEGORIES = {
     blacksmithing = true, clothing = true, woodworking = true, jewelry = true, enchanting = true,
@@ -342,8 +345,16 @@ local function GetFreeCount(itemId)
     kept[itemId] = keptHere > 0 and keptHere or nil
     return inBackpack - keptHere
 end
-local GetDepositableCount = GetFreeCount
-Banking.GetDepositableCount = GetFreeCount
+local function GetDepositableCount(itemId)
+    local rule = GetRules()[itemId]
+    if not rule or rule.location ~= Banking.LOCATION_BANK then return GetFreeCount(itemId) end
+    local withdrawn = UA.characterData.banking.withdrawn
+    local total = Utils.CountItemId(BAG_BACKPACK, itemId)
+    local reserved = zo_min(total, withdrawn[itemId] or 0)
+    withdrawn[itemId] = reserved > 0 and reserved or nil
+    return total - reserved
+end
+Banking.GetDepositableCount = GetDepositableCount
 
 local function IsKeptGain(bagId, slotIndex)
     if SCENE_MANAGER:IsShowing("mailInbox") then return true end
@@ -378,18 +389,45 @@ local function HandleSplit(slotIndex, itemId, change)
     return true
 end
 
+-- An empty slot reports item id 0, even when the last protected unit was just consumed.
+local backpackIds = {}
+local function RememberBackpack()
+    ZO_ClearTable(backpackIds)
+    Utils.ForEachSlot(BAG_BACKPACK, function(slot)
+        backpackIds[slot] = GetItemId(BAG_BACKPACK, slot)
+    end)
+end
+
 local function OnBackpackChanged(_, bagId, slotIndex, _, _, _, stackCountChange)
     local itemId = GetItemId(bagId, slotIndex)
+    local previous = backpackIds[slotIndex]
+    backpackIds[slotIndex] = itemId
+    local emptied = itemId == 0 and stackCountChange < 0
+    if emptied then itemId = previous or 0 end
     if HandleSplit(slotIndex, itemId, stackCountChange) then return end
     -- Ultra Assistant's own moves (deposits, withdrawals by category, splits) are not someone else's
     local ownMove = visit and visit.currentMove
     if ownMove and ownMove.itemId == itemId then return end
     local kept = GetKeptItems()
-    if stackCountChange < 0 then
+    local withdrawn = UA.characterData.banking.withdrawn
+    if emptied and (kept[itemId] or withdrawn[itemId]) then
+        -- A whole stack can also disappear when destroying free excess or merging.
+        -- Do not take protection away from the remaining stacks.
+        GetFreeCount(itemId)
+        local reserved = zo_min(withdrawn[itemId] or 0, kept[itemId] or 0)
+        withdrawn[itemId] = reserved > 0 and reserved or nil
+    elseif stackCountChange < 0 then
         -- used up (crafted, turned in, sold, ...): fewer to keep
-        if kept[itemId] then kept[itemId] = kept[itemId] + stackCountChange > 0 and kept[itemId] + stackCountChange or nil end
+        local left = (kept[itemId] or 0) + stackCountChange
+        kept[itemId] = left > 0 and left or nil
+        local reserved = (withdrawn[itemId] or 0) + stackCountChange
+        withdrawn[itemId] = reserved > 0 and reserved or nil
     elseif stackCountChange > 0 and itemId ~= 0 and IsKeptGain(bagId, slotIndex) then
         kept[itemId] = (kept[itemId] or 0) + stackCountChange
+        local interaction = GetInteractionType()
+        if interaction == INTERACTION_BANK or interaction == INTERACTION_GUILDBANK then
+            withdrawn[itemId] = (withdrawn[itemId] or 0) + stackCountChange
+        end
     end
     Banking.ScheduleExcessCheck()
 end
@@ -397,7 +435,8 @@ end
 local function FindBackpackSource(itemId, missing, location)
     local bestSlot, bestStack
     Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
-        if GetItemId(BAG_BACKPACK, slotIndex) == itemId and CanDeposit(slotIndex, location) then
+        if GetItemId(BAG_BACKPACK, slotIndex) == itemId and not visit.skipped[BAG_BACKPACK .. ":" .. slotIndex]
+                and CanDeposit(slotIndex, location) then
             local stack = GetSlotStackSize(BAG_BACKPACK, slotIndex)
             local fits, bestFits = stack <= missing, bestStack and bestStack <= missing
             if bestSlot == nil or (fits and (not bestFits or stack > bestStack)) or (not fits and not bestFits and stack < bestStack) then
@@ -471,7 +510,10 @@ local function WaitForMove(move)
         if move.messageId then
             if isDone then
                 visit.transferred = visit.transferred + 1
-                if move.isRule then visit.accounted[move.itemId] = visit.accounted[move.itemId] + move.quantity end
+                if move.isRule then
+                    visit.accounted[move.itemId] = visit.accounted[move.itemId] + move.quantity
+                    GetFreeCount(move.itemId) -- clamp saved protection after depositing previously kept items
+                end
                 if GetSettings().chat.showMoves then Utils.Print(move.messageId, move.quantity, GetIconLink(move.link), move.place) end
             else
                 visit.failed = visit.failed + 1
@@ -559,6 +601,7 @@ RunNextMove = function()
 
     local itemId, slotIndex, stack, quantity = FindNextMove()
     if not itemId then
+        if visit.rulesOnly then return FinishVisit() end
         local categoryMove = FindCategoryMove()
         if not categoryMove then return FinishVisit() end
         local sourceBag, sourceSlot, targetBags = categoryMove[1], categoryMove[2], categoryMove[3]
@@ -607,6 +650,7 @@ RunNextMove = function()
             Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_STORAGE_FULL, visit.name)
             return FinishVisit()
         end
+        visit.currentMove = move
         Utils.MoveItem(BAG_BACKPACK, slotIndex, targetBag, targetSlot, movable)
         move.quantity = movable
     end
@@ -619,6 +663,14 @@ local function StartVisit(location, countBags, targetBags, name, guildId)
               moves = 0, transferred = 0, failed = 0, accounted = {}, skipped = {},
               depositsPaused = GetSettings().pauseDuringWrits and Utils.HasCraftingWrit() }
     if visit.depositsPaused then Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_PAUSED_FOR_WRITS) end
+    RunNextMove()
+end
+
+ResumeBankRules = function()
+    if not visit or visit.location ~= Banking.LOCATION_BANK or not visit.isFinished then return end
+    if not AreItemRulesOnHere() then return end
+    visit.isFinished, visit.rulesOnly = false, true
+    visit.transferred, visit.failed = 0, 0
     RunNextMove()
 end
 
@@ -798,6 +850,7 @@ function Banking.UpdateEventRegistrations()
             "BankingGuildBankReady", EVENT_GUILD_BANK_ITEMS_READY, OnGuildBankReady)
     Events.Register("BankingCloseGuildBank", EVENT_CLOSE_GUILD_BANK, EndVisit)
     -- every backpack change: kept items (bank, store, mail, crafting) and the "destroy above the amount" check
+    Events.Register("BankingSnapshot", EVENT_PLAYER_ACTIVATED, RememberBackpack)
     Events.Register("BankingBackpack", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackChanged,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK)
     Events.SetRegistered(settings.destroyExcess.enabled, "BankingExcessOnLogin", EVENT_PLAYER_ACTIVATED, ScheduleExcessCheck)

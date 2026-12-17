@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.2
+- Personal bank rules now deposit up to the target even for items previously marked safe from destruction. New bank withdrawals are tracked separately to prevent deposit loops.
+- Using the last withdrawn item frees later loot for deposit. Rules saved at an open personal bank take effect immediately. Failed deposit slots no longer block other rules.
+
 ## 2.8.1
 - Banking rules now account for other deposits made during a visit. An empty amount no longer saves as zero.
 - Splitting excess no longer consumes protected withdrawals. The backpack is checked again after the split so a changed limit applies before destruction.
