@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.1
+- Banking rules now account for other deposits made during a visit. An empty amount no longer saves as zero.
+- Splitting excess no longer consumes protected withdrawals. The backpack is checked again after the split so a changed limit applies before destruction.
+
 ## 2.8.0
 - **Destroy above a rule's amount, rebuilt:** the backpack is now watched all the time instead of reacting to single
   inventory messages. A moment after every change, and every 15 seconds, everything above a rule's amount is

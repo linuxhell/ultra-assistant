@@ -419,7 +419,7 @@ end
 
 do
     reset()
-    check(T.HandlerCount(EVENT_INVENTORY_SINGLE_SLOT_UPDATE) == 4, "only junk, loot and banking (2) listen by default")
+    check(T.HandlerCount(EVENT_INVENTORY_SINGLE_SLOT_UPDATE) == 3, "only junk, loot and banking listen by default")
     UA.settings.Repair.repairKits.enabled = true
     UA.settings.Repair.soulGems.enabled = true
     UA.Repair.UpdateEventRegistrations()
@@ -473,7 +473,7 @@ do
     UA.settings.Repair.repairKits.enabled = false
     UA.settings.Repair.soulGems.enabled = false
     UA.Repair.UpdateEventRegistrations()
-    check(T.HandlerCount(EVENT_INVENTORY_SINGLE_SLOT_UPDATE) == 4, "unregistered when switched off")
+    check(T.HandlerCount(EVENT_INVENTORY_SINGLE_SLOT_UPDATE) == 3, "unregistered when switched off")
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -594,6 +594,10 @@ do
     -- edit: the dialog shows the saved rule; choose the house storage
     T.contextMenu.entries[1].callback()
     check(dialog:GetNamedChild("AmountEdit").text == "50", "saved amount shown")
+    dialog:GetNamedChild("AmountEdit"):SetText("")
+    T.openDialog.info.buttons[1].callback(dialog)
+    check(UA.Banking.GetRule(700).amount == 50, "empty input must not enable destruction down to zero")
+    dialog:GetNamedChild("AmountEdit"):SetText("50")
     combo.items[2].callback()
     T.openDialog.info.buttons[1].callback(dialog)
     check(UA.Banking.GetRule(700).location == "house", "location changed")
@@ -1753,6 +1757,54 @@ do
     T.interaction = INTERACTION_NONE
     T.RunUpdates(10)
     check(UA.Utils.CountItemId(BAG_BACKPACK, 2101) == 6 and UA.characterData.banking.kept[2101] == 6, "withdrawn ones kept and saved")
+end
+
+-- Banking: mixed stacks and delayed inventory notifications
+do
+    reset()
+    local rule = { link = "ore", location = "bank", amount = 100, destroyExcess = true }
+    UA.settings.Banking.items.rules[2201] = rule
+    T.Put(BAG_BANK, 0, { itemId = 2201, link = "ore", stack = 100 })
+    T.interaction = INTERACTION_BANK
+    newItem(1, { itemId = 2201, link = "ore", stack = 20 })
+    T.interaction = INTERACTION_NONE
+    T.bags[BAG_BACKPACK][1].stack = 25
+    T.RunUpdates(20)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 2201) == 20 and UA.characterData.banking.kept[2201] == 20,
+            "splitting off five looted items preserves all twenty withdrawals across scans")
+
+    reset()
+    UA.settings.Banking.items.rules[2201] = rule
+    T.Put(BAG_BACKPACK, 1, { itemId = 2201, link = "ore", stack = 110 })
+    T.fireMoveEvents = false
+    UA.Banking.DestroyBackpackExcess(2201)
+    rule.amount = 120
+    T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, 1, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, -10)
+    T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, 0, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, 10)
+    T.RunUpdates(10)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 2201) == 110, "raising the limit during a split cancels destruction")
+
+    reset()
+    rule.amount = 1
+    UA.settings.Banking.items.rules[2201] = rule
+    T.Put(BAG_BACKPACK, 1, { itemId = 2201, link = "ore", stack = 200 })
+    T.RunUpdates(10)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 2201) == 1 and #T.CallsOf("RequestMoveItem") == 1,
+            "a large excess only needs one split")
+
+    reset()
+    rule.amount = 120
+    UA.settings.Banking.items.rules[2201] = rule
+    T.Put(BAG_BANK, 0, { itemId = 2201, link = "ore", stack = 60 })
+    T.Put(BAG_BACKPACK, 1, { itemId = 2201, link = "ore", stack = 30 })
+    T.Put(BAG_BACKPACK, 2, { itemId = 2201, link = "ore", stack = 50 })
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T.bags[BAG_BANK][0].stack = 115 -- another deposit before the second move
+    T.RunUpdates(10)
+    check(UA.Utils.CountItemId(BAG_BANK, 2201) == 120, "another deposit during the visit counts towards the limit")
+    T.Fire(EVENT_CLOSE_BANK)
+    T.RunUpdates(10)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 2201) == 0, "only backpack excess removed after closing the bank")
 end
 
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))

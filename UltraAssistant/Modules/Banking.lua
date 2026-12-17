@@ -312,8 +312,8 @@ end
 
 -- Backpack stack to take from: the biggest one that fits into "missing", else the smallest bigger one.
 -- The open bank, house storage or guild bank:
---   { location, countBags, targetBags, name, guildId, moves, startCounts = { [itemId] = n }, moved = { [itemId] = n } }
--- Amounts are counted once at the start; moves are added up, because the server confirms them a moment later.
+--   { location, countBags, targetBags, name, guildId, moves, accounted = { [itemId] = n } }
+-- Track confirmed deposits until the storage count catches up.
 local visit
 
 -- Items you did not loot are kept in the backpack: taken out of a bank (by you or an add-on such as Lazy Writ
@@ -356,9 +356,31 @@ local function IsKeptGain(bagId, slotIndex)
 end
 
 local ScheduleExcessCheck -- defined below
+local pendingSplit
+
+-- Both halves of our move are internal, in either event order. Neither consumes kept
+-- items. Let the next normal scan recheck the rule, protections and actual quantity.
+local function HandleSplit(slotIndex, itemId, change)
+    local split = pendingSplit
+    if not split or split.itemId ~= itemId then return false end
+    if slotIndex == split.source and change == -split.quantity then
+        split.source = nil
+    elseif slotIndex == split.target and change == split.quantity then
+        split.target = nil
+    else
+        return false
+    end
+    if not split.source and not split.target then
+        Events.Cancel("BankingSplitTimeout")
+        pendingSplit = nil
+        ScheduleExcessCheck()
+    end
+    return true
+end
 
 local function OnBackpackChanged(_, bagId, slotIndex, _, _, _, stackCountChange)
     local itemId = GetItemId(bagId, slotIndex)
+    if HandleSplit(slotIndex, itemId, stackCountChange) then return end
     -- Ultra Assistant's own moves (deposits, withdrawals by category, splits) are not someone else's
     local ownMove = visit and visit.currentMove
     if ownMove and ownMove.itemId == itemId then return end
@@ -449,7 +471,7 @@ local function WaitForMove(move)
         if move.messageId then
             if isDone then
                 visit.transferred = visit.transferred + 1
-                if move.isRule then visit.moved[move.itemId] = (visit.moved[move.itemId] or 0) + move.quantity end
+                if move.isRule then visit.accounted[move.itemId] = visit.accounted[move.itemId] + move.quantity end
                 if GetSettings().chat.showMoves then Utils.Print(move.messageId, move.quantity, GetIconLink(move.link), move.place) end
             else
                 visit.failed = visit.failed + 1
@@ -518,10 +540,11 @@ local function FindNextMove()
         local isHere = rule.location == visit.location and (visit.location ~= Banking.LOCATION_GUILD or rule.guildId == visit.guildId)
                 and (rule.houseBag == nil or rule.houseBag == visit.targetBags[1]) -- a rule for one chest: only at that chest
         if isHere then
-            if visit.startCounts[itemId] == nil then
-                visit.startCounts[itemId] = CountInBags(rule.houseBag and { rule.houseBag } or visit.countBags, itemId)
-            end
-            local missing = zo_min(rule.amount - visit.startCounts[itemId] - (visit.moved[itemId] or 0), GetDepositableCount(itemId))
+            -- Other deposits may arrive during the visit. Keep our confirmed moves
+            -- as a lower bound while the destination bag is still updating.
+            local stored = CountInBags(rule.houseBag and { rule.houseBag } or visit.countBags, itemId)
+            visit.accounted[itemId] = zo_max(stored, visit.accounted[itemId] or 0)
+            local missing = zo_min(rule.amount - visit.accounted[itemId], GetDepositableCount(itemId))
             if missing > 0 then
                 local slotIndex, stack = FindBackpackSource(itemId, missing, visit.location)
                 if slotIndex then return itemId, slotIndex, stack, zo_min(stack, missing) end
@@ -593,7 +616,7 @@ end
 
 local function StartVisit(location, countBags, targetBags, name, guildId)
     visit = { location = location, countBags = countBags, targetBags = targetBags, name = name, guildId = guildId,
-              moves = 0, transferred = 0, failed = 0, startCounts = {}, moved = {}, skipped = {},
+              moves = 0, transferred = 0, failed = 0, accounted = {}, skipped = {},
               depositsPaused = GetSettings().pauseDuringWrits and Utils.HasCraftingWrit() }
     if visit.depositsPaused then Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_PAUSED_FOR_WRITS) end
     RunNextMove()
@@ -669,22 +692,12 @@ local function OnGuildBankReady()
         StartVisit(Banking.LOCATION_GUILD, { BAG_GUILDBANK }, { BAG_GUILDBANK }, zo_strformat(GetString(SI_ULTRAASSISTANT_BANKING_LOCATION_GUILD), GetGuildName(guildId)), guildId)
     else
         visit = { location = Banking.LOCATION_GUILD, guildId = guildId, moves = 0, transferred = 0, failed = 0,
-                  startCounts = {}, moved = {}, skipped = {}, isFinished = true }
+                  accounted = {}, skipped = {}, isFinished = true }
     end
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Destroy looted items above the rule's amount
-
-local pendingSplits = {} -- [backpack slot] = { itemId, quantity }: excess split off a stack, to be destroyed when it arrives
-
--- An empty backpack slot that no other split is already going to (several splits can be on their way at once,
--- e.g. after deconstructing many items)
-local function FindFreeSlotForSplit()
-    for slotIndex = 0, GetBagSize(BAG_BACKPACK) - 1 do
-        if GetItemId(BAG_BACKPACK, slotIndex) == 0 and not pendingSplits[slotIndex] then return slotIndex end
-    end
-end
 
 -- Items in the backpack above a rule's amount that may be destroyed (not locked, not protected by FCO ItemSaver,
 -- not kept because they came from a bank, a store, the mail or crafting)
@@ -703,16 +716,22 @@ function Banking.GetBackpackExcess(itemId)
     return zo_max(0, zo_min(excess, unprotected, GetFreeCount(itemId)))
 end
 
--- Destroys what is in the backpack above the rule's amount: whole stacks, smallest first; of the last stack only the
+-- Destroys what is in the backpack above the rule's amount: exact match or smallest stacks first; of the last stack only the
 -- part needed is split off and destroyed. Returns true when a split was started (it has to finish first).
 function Banking.DestroyBackpackExcess(itemId)
+    if pendingSplit then return end
     local remaining = Banking.GetBackpackExcess(itemId)
     if remaining <= 0 then return end
     local stacks = {}
     Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
         if GetItemId(BAG_BACKPACK, slotIndex) == itemId and not IsItemPlayerLocked(BAG_BACKPACK, slotIndex)
                 and not UA.FCOIS.IsDestroyLocked(BAG_BACKPACK, slotIndex) then
-            stacks[#stacks + 1] = { slotIndex = slotIndex, size = GetSlotStackSize(BAG_BACKPACK, slotIndex) }
+            local size = GetSlotStackSize(BAG_BACKPACK, slotIndex)
+            if size == remaining then
+                stacks = { { slotIndex = slotIndex, size = size } }
+                return true
+            end
+            stacks[#stacks + 1] = { slotIndex = slotIndex, size = size }
         end
     end)
     table.sort(stacks, function(a, b) return a.size < b.size end)
@@ -722,13 +741,16 @@ function Banking.DestroyBackpackExcess(itemId)
             UA.Junk.DestroySlot(BAG_BACKPACK, stack.slotIndex)
             remaining = remaining - stack.size
         else
-            local emptySlot = FindFreeSlotForSplit()
+            local emptySlot = FindFirstEmptySlotInBag(BAG_BACKPACK)
             if not emptySlot then
                 Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_NO_SPACE_TO_SPLIT)
                 return
             end
-            pendingSplits[emptySlot] = { itemId = itemId, quantity = remaining }
-            Events.CallLater("BankingSplitTimeout_" .. emptySlot, 3000, function() pendingSplits[emptySlot] = nil end)
+            pendingSplit = { source = stack.slotIndex, target = emptySlot, itemId = itemId, quantity = remaining }
+            Events.CallLater("BankingSplitTimeout", MOVE_TIMEOUT_MS, function()
+                pendingSplit = nil
+                ScheduleExcessCheck()
+            end)
             Utils.MoveItem(BAG_BACKPACK, stack.slotIndex, BAG_BACKPACK, emptySlot, remaining)
             return true
         end
@@ -743,7 +765,7 @@ local EXCESS_CHECK_INTERVAL_MS = 15000
 
 local function IsBusy()
     return visit ~= nil or GetInteractionType() ~= INTERACTION_NONE or SCENE_MANAGER:IsShowing("mailInbox")
-            or next(pendingSplits) ~= nil
+            or pendingSplit ~= nil
 end
 
 local function CheckAllExcess()
@@ -765,16 +787,6 @@ ScheduleExcessCheck = function()
 end
 Banking.ScheduleExcessCheck = ScheduleExcessCheck
 
-local function OnSplitArrived(_, bagId, slotIndex)
-    local pending = pendingSplits[slotIndex]
-    if not pending then return end
-    pendingSplits[slotIndex] = nil
-    Events.Cancel("BankingSplitTimeout_" .. slotIndex)
-    if GetItemId(bagId, slotIndex) == pending.itemId and GetSlotStackSize(bagId, slotIndex) == pending.quantity then
-        UA.Junk.DestroySlot(bagId, slotIndex)
-    end
-end
-
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Setup
 
@@ -787,8 +799,6 @@ function Banking.UpdateEventRegistrations()
     Events.Register("BankingCloseGuildBank", EVENT_CLOSE_GUILD_BANK, EndVisit)
     -- every backpack change: kept items (bank, store, mail, crafting) and the "destroy above the amount" check
     Events.Register("BankingBackpack", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackChanged,
-            REGISTER_FILTER_BAG_ID, BAG_BACKPACK)
-    Events.SetRegistered(settings.destroyExcess.enabled, "BankingSplits", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnSplitArrived,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK)
     Events.SetRegistered(settings.destroyExcess.enabled, "BankingExcessOnLogin", EVENT_PLAYER_ACTIVATED, ScheduleExcessCheck)
     Events.Cancel("BankingExcessTimer")

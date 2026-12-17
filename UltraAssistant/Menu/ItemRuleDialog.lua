@@ -40,12 +40,14 @@ end
 
 local function Save(dialog)
     local data = dialog.data
+    local amount = tonumber(Dialog.amountEdit:GetText())
+    if not amount or amount < 0 or amount ~= zo_floor(amount) then return end
     UA.Banking.SetRule(data.itemId, {
         link = data.itemLink,
         location = selectedChoice.location,
         guildId = selectedChoice.guildId,
         houseBag = selectedChoice.houseBag,
-        amount = tonumber(Dialog.amountEdit:GetText()) or 0,
+        amount = amount,
         destroyExcess = ZO_CheckButton_IsChecked(Dialog.destroyCheckButton),
     })
 end
