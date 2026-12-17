@@ -1,0 +1,57 @@
+# Publishes a GitHub release for the version in UltraAssistant/UltraAssistant.txt whenever main changes and that
+# version has no release yet. The zip holds the UltraAssistant folder. Older releases (and their tags) are deleted,
+# so only the newest one stays.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the version
+        id: version
+        run: |
+          version=$(sed -n 's/^## Version: *//p' UltraAssistant/UltraAssistant.txt | tr -d '\r')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check for an existing release
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the zip and the release notes
+        if: steps.existing.outputs.exists == 'false'
+        run: |
+          zip -qr "UltraAssistant-${{ steps.version.outputs.version }}.zip" UltraAssistant
+          # the newest section of CHANGELOG.md
+          awk '/^## /{n++} n==1' CHANGELOG.md | tail -n +2 > notes.md
+          printf '\nInstall: copy the `UltraAssistant` folder from the zip into `Documents/Elder Scrolls Online/live/AddOns/`. Requires LibAddonMenu-2.0 and LibCustomMenu.\n' >> notes.md
+
+      - name: Publish the release and delete the older ones
+        if: steps.existing.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ steps.version.outputs.tag }}"
+          gh release create "$tag" "UltraAssistant-${{ steps.version.outputs.version }}.zip" \
+            --target "$GITHUB_SHA" --title "Ultra Assistant ${{ steps.version.outputs.version }}" \
+            --notes-file notes.md --latest
+          for old in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
+            if [ "$old" != "$tag" ]; then gh release delete "$old" --yes --cleanup-tag; fi
+          done
