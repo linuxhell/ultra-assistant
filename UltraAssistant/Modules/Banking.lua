@@ -391,11 +391,32 @@ end
 
 -- An empty slot reports item id 0, even when the last protected unit was just consumed.
 local backpackIds = {}
+-- Pre-2.8.5 saves can contain a material marked "kept" without a withdrawal.
+-- Only reconcile once, for explicit destruction rules already satisfied by the
+-- personal bank. New purchases, mail and crafted items keep their protection.
+local function ReviewMaterialProtection()
+    local data = UA.characterData.banking
+    if data.materialProtectionReviewed then return end
+    data.materialProtectionReviewed = true
+    if not GetSettings().destroyExcess.enabled then return end
+    for slot, id in pairs(backpackIds) do
+        local rule = GetRules()[id]
+        if data.kept[id] and rule and rule.location == Banking.LOCATION_BANK and rule.destroyExcess
+                and type(rule.amount) == "number" and rule.amount > 0 and rule.amount == zo_floor(rule.amount)
+                and DECONSTRUCTION_RESULT_CATEGORIES[CATEGORY_BY_ITEM_TYPE[GetItemType(BAG_BACKPACK, slot)]]
+                and not IsItemPlayerLocked(BAG_BACKPACK, slot) and not UA.FCOIS.IsDestroyLocked(BAG_BACKPACK, slot)
+                and CountInBags(BANK_BAGS, id) >= rule.amount then
+            data.kept[id] = data.withdrawn[id]
+        end
+    end
+end
+
 local function RememberBackpack()
     ZO_ClearTable(backpackIds)
     Utils.ForEachSlot(BAG_BACKPACK, function(slot)
         backpackIds[slot] = GetItemId(BAG_BACKPACK, slot)
     end)
+    ReviewMaterialProtection()
 end
 
 local function OnBackpackChanged(_, bagId, slotIndex, _, _, _, stackCountChange)
@@ -722,6 +743,7 @@ end
 local personalStarted = false
 local function EndVisit()
     personalStarted = false
+    ScheduleExcessCheck()
     if not visit then return end
     if visit.location ~= Banking.LOCATION_BANK then
         RememberStoredCounts(visit.location, visit.guildId)
@@ -843,7 +865,7 @@ end
 -- "Destroy above the amount" is checked for all rules a moment after the backpack changes, after logging in and
 -- every 15 s, so nothing is missed however the items came (loot, deconstructing, refining, stacking up).
 -- Not while a bank, store, mail or crafting station is in use: then it waits until that is closed.
-local EXCESS_CHECK_DELAY_MS = 1000
+local EXCESS_CHECK_DELAY_MS = 100
 local EXCESS_CHECK_INTERVAL_MS = 15000
 
 local function IsBusy()
@@ -935,7 +957,10 @@ end
 local scanning, rescan = false, false
 local function CheckAllExcess()
     if not GetSettings().destroyExcess.enabled then return end
-    if IsBusy() then return ScheduleExcessCheck() end
+    if IsBusy() then
+        Events.CallLater("BankingExcessCheck", 500, CheckAllExcess)
+        return
+    end
     if scanning then
         rescan = true
         return
@@ -970,6 +995,7 @@ end
 Banking.CheckAllExcess = CheckAllExcess
 
 ScheduleExcessCheck = function()
+    if not GetSettings().destroyExcess.enabled then return end
     Events.CallLater("BankingExcessCheck", EXCESS_CHECK_DELAY_MS, CheckAllExcess)
 end
 Banking.ScheduleExcessCheck = ScheduleExcessCheck
@@ -990,6 +1016,7 @@ function Banking.UpdateEventRegistrations()
     Events.Register("BankingBackpack", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackChanged,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK)
     Events.SetRegistered(settings.destroyExcess.enabled, "BankingExcessOnLogin", EVENT_PLAYER_ACTIVATED, ScheduleExcessCheck)
+    Events.SetRegistered(settings.destroyExcess.enabled, "BankingExcessAfterCraft", EVENT_END_CRAFTING_STATION_INTERACT, ScheduleExcessCheck)
     Events.Cancel("BankingExcessTimer")
     if settings.destroyExcess.enabled then Events.Every("BankingExcessTimer", EXCESS_CHECK_INTERVAL_MS, CheckAllExcess) end
 end

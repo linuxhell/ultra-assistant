@@ -2084,6 +2084,53 @@ do
         end
         T.now = finish
     end
+    -- Old saves marked these runes kept even though no withdrawal was recorded.
+    -- The bank already covers the Jayde rule, but not the Denata rule.
+    local data = UA.characterData.banking
+    data.materialProtectionReviewed = nil
+    local function rune(id, name, amount, slot)
+        local item = { itemId = id, link = name, stack = 1, itemType = ITEMTYPE_ENCHANTING_RUNE_POTENCY }
+        T.Put(BAG_BACKPACK, slot, item)
+        UA.settings.Banking.items.rules[id] = { location = "bank", amount = amount, link = name, destroyExcess = true }
+        data.kept[id] = 1
+    end
+    rune(45821, "Jayde", 200, 1)
+    rune(45852, "Denata", 400, 2)
+    rune(7301, "withdrawn", 1, 3)
+    data.withdrawn[7301] = 1
+    T.Put(BAG_BANK, 0, { itemId = 45821, stack = 200 })
+    T.Put(BAG_BANK, 1, { itemId = 45821, stack = 197 })
+    T.Put(BAG_BANK, 2, { itemId = 45852, stack = 107 })
+    T.Put(BAG_BANK, 3, { itemId = 7301, stack = 1 })
+    UA.Banking.UpdateEventRegistrations()
+    T.Fire(EVENT_PLAYER_ACTIVATED)
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    advance(2000)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 45821) == 1 and T.bags[BAG_BANK][2].stack == 108,
+            "bank open: deposit Denata, defer destruction")
+    T.Fire(EVENT_CLOSE_BANK)
+    advance(150)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 45821) == 0 and UA.Utils.CountItemId(BAG_BANK, 45821) == 397,
+            "397/200: remove only the extra backpack rune within 150 ms of closing")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 7301) == 1, "recorded withdrawal survives upgrade")
+    advance(1000)
+    T.interaction = INTERACTION_VENDOR
+    newItem(1, { itemId = 45821, link = "Jayde", stack = 1, itemType = ITEMTYPE_ENCHANTING_RUNE_POTENCY })
+    T.interaction = INTERACTION_NONE
+    T.Fire(EVENT_PLAYER_ACTIVATED)
+    advance(1000)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 45821) == 1, "do not repeat migration on newly bought materials")
+    T.interaction = INTERACTION_CRAFT
+    T.bags[BAG_BACKPACK][1].stack = 4 -- silent deconstruction
+    T.interaction = INTERACTION_NONE
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    advance(750)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 45821) == 1, "silent deconstruction processed on exit before periodic scan")
+    advance(1000)
+    T.ResetBags()
+    ZO_ClearTable(data.kept)
+    ZO_ClearTable(data.withdrawn)
+    ZO_ClearTable(UA.settings.Banking.items.rules)
     -- Delayed confirmations spanning multiple polls: no concurrent deposits.
     local inFlight, requests = false, 0
     UA.Utils.MoveItem = function(src, slot, dst, target, quantity)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.5
+- Check backpack excess 100 ms after inventory changes, bank closure or leaving a crafting station. The 15-second scan remains a fallback.
+- On first activation, clear old material protection for unlocked deconstruction materials with an enabled positive destruction target already met in the personal bank. Preserve recorded withdrawals. Old saves cannot distinguish untracked withdrawals, purchases or mail from stale protection.
+
 ## 2.8.4
 - Detect an open personal bank even after a missing or early opening event. Retry a completely failed visit once while the same bank stays open.
 - Use /ua bankstatus to see the loaded version, personal bank detection, rules, writ pause, failed transfers and item counts even in silent mode.
