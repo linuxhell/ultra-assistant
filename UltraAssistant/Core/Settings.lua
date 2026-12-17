@@ -38,7 +38,7 @@ function Settings.Load()
             { storedCounts = { house = {}, houseBags = {}, vault = {}, guild = {} } }, worldName)
     -- things remembered per character (by character id), e.g. the chosen food
     UA.characterData = ZO_SavedVars:NewCharacterIdSettings(UA.savedVariablesName, UA.savedVariablesVersion, "CharacterData",
-            { consume = { buffs = {} } }, worldName)
+            { consume = { buffs = {} }, banking = { kept = {} } }, worldName)
 
     if character.useCharacterSettings then
         -- first time: start with a copy of the account settings

@@ -176,7 +176,7 @@ local strings = {
     SI_ULTRAASSISTANT_BANKING_RULES_CLEAR = "Delete all rules",
     SI_ULTRAASSISTANT_BANKING_RULES_CLEAR_WARNING = "Deletes the banking rules of every item.",
     SI_ULTRAASSISTANT_BANKING_HEADER_DESTROY = "Destroy above the amount",
-    SI_ULTRAASSISTANT_BANKING_DESTROY_DESCRIPTION = "For items whose rule has \"Destroy backpack items above this amount\" ticked: whenever you have more than the rule's amount (counted in your backpack, your bank and the rule's storage), the part above it is destroyed from your backpack: everything above it when you save the rule, and later what you loot above it. Items taken out of a bank (by you or by an add-on, e.g. for crafting writs) are never destroyed; nothing is taken from a bank; locked and protected items are kept.",
+    SI_ULTRAASSISTANT_BANKING_DESTROY_DESCRIPTION = "For items whose rule has \"Destroy backpack items above this amount\" ticked, your backpack is watched all the time: whatever is above the rule's amount (counted in your backpack, your bank and the rule's storage) is destroyed, however it came — loot, deconstructing, refining. Checked a moment after every change and every 15 seconds, never while a bank, store, mail or crafting station is open. Items you took out of a bank, bought, got by mail or crafted (e.g. for writs) are kept until used; locked and protected items too.",
     SI_ULTRAASSISTANT_BANKING_DESTROY_ENABLED = "Destroy backpack items above the amount",
     SI_ULTRAASSISTANT_BANKING_HEADER_CURRENCIES = "Currencies",
     SI_ULTRAASSISTANT_BANKING_CURRENCIES_DESCRIPTION = "At the bank, deposits what you carry above the maximum and withdraws up to the minimum.",
@@ -219,7 +219,7 @@ local strings = {
     SI_ULTRAASSISTANT_DIALOG_LOCATION = "Keep it in",
     SI_ULTRAASSISTANT_DIALOG_AMOUNT = "Amount to keep",
     SI_ULTRAASSISTANT_DIALOG_DESTROY = "Destroy backpack items above this amount",
-    SI_ULTRAASSISTANT_DIALOG_HINT = "The amount counts what you have in your backpack, your bank and the chosen storage. What you have above it is destroyed from your backpack right away, also when you save.",
+    SI_ULTRAASSISTANT_DIALOG_HINT = "The amount counts what you have in your backpack, your bank and the chosen storage. With the box ticked, whatever is in your backpack above it is destroyed automatically (items taken out of a bank, bought or crafted are kept).",
     SI_ULTRAASSISTANT_DIALOG_SAVE = "Save",
 
     -- Loot

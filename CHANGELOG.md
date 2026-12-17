@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.8.0
+- **Destroy above a rule's amount, rebuilt:** the backpack is now watched all the time instead of reacting to single
+  inventory messages. A moment after every change, and every 15 seconds, everything above a rule's amount is
+  destroyed — however it came (loot, deconstructing, refining, items stacking up). Nothing is done while a bank,
+  store, mail or crafting station is open; it happens right after.
+- Items you did not loot are kept until they are used: taken out of a bank (by you or Lazy Writ Crafter), bought,
+  from the mail or crafted (e.g. for writs). This list is now saved per character, so a /reloadui keeps it.
+  Deconstruction and refining results are not kept: they count like loot.
+
 ## 2.7.1
 - Crafting stations: while a crafting writ is active, or Lazy Writ Crafter (LibLazyCrafting) is crafting, Ultra
   Assistant no longer refines or deconstructs there, so it does not get in the way of the writ add-on. Research still

@@ -157,7 +157,7 @@ function Banking.SetRule(itemId, rule)
     Utils.PrintAlways(SI_ULTRAASSISTANT_BANKING_CHAT_RULE_SAVED, rule.link, rule.amount, Banking.GetLocationName(rule))
     UA.FireRulesChanged()
     -- already above the amount (e.g. the bank holds it all): the backpack part goes right away, once the dialog is closed
-    Events.CallLater("BankingExcessAfterSave", 500, function() Banking.DestroyBackpackExcess(itemId) end)
+    Banking.ScheduleExcessCheck()
 end
 
 function Banking.RemoveRule(itemId)
@@ -316,34 +316,60 @@ end
 -- Amounts are counted once at the start; moves are added up, because the server confirms them a moment later.
 local visit
 
--- Items taken out of a bank by you or another add-on (e.g. Lazy Writ Crafter for writs): [itemId] = quantity.
--- That many stay in the backpack: they are not put back by rules or categories (which would start a loop with the
--- other add-on). The number shrinks as the items are used up; it is forgotten when you log out.
-local keptAfterWithdrawal = {}
+-- Items you did not loot are kept in the backpack: taken out of a bank (by you or an add-on such as Lazy Writ
+-- Crafter), bought, from the mail, or crafted (e.g. for writs). [itemId] = quantity, saved per character. They are
+-- never destroyed above a rule's amount and never put back into a bank by rules or categories (that would start a
+-- loop with the other add-on). The number shrinks as the items are used up.
+-- What deconstructing or refining gives is not kept: it counts like loot.
+local DECONSTRUCTION_RESULT_CATEGORIES = {
+    blacksmithing = true, clothing = true, woodworking = true, jewelry = true, enchanting = true,
+    styleMaterials = true, traitItems = true, furnishingMaterials = true,
+}
+local KEEPING_INTERACTIONS = {
+    [INTERACTION_BANK] = true, [INTERACTION_GUILDBANK] = true, [INTERACTION_VENDOR] = true,
+    [INTERACTION_TRADINGHOUSE] = true, [INTERACTION_CRAFT] = true,
+}
 
--- How many of an item may be deposited from the backpack (all of them minus those taken out of a bank)
-local function GetDepositableCount(itemId)
-    local inBackpack = Utils.CountItemId(BAG_BACKPACK, itemId)
-    local kept = zo_min(keptAfterWithdrawal[itemId] or 0, inBackpack)
-    keptAfterWithdrawal[itemId] = kept > 0 and kept or nil
-    return inBackpack - kept
+local function GetKeptItems()
+    return UA.characterData.banking.kept
 end
-Banking.GetDepositableCount = GetDepositableCount
 
-local function OnBackpackChangedAtBank(_, bagId, slotIndex, _, _, _, stackCountChange)
+-- How many of an item in the backpack are free to deposit or destroy (all minus the kept ones)
+local function GetFreeCount(itemId)
+    local kept = GetKeptItems()
+    local inBackpack = Utils.CountItemId(BAG_BACKPACK, itemId)
+    local keptHere = zo_min(kept[itemId] or 0, inBackpack)
+    kept[itemId] = keptHere > 0 and keptHere or nil
+    return inBackpack - keptHere
+end
+local GetDepositableCount = GetFreeCount
+Banking.GetDepositableCount = GetFreeCount
+
+local function IsKeptGain(bagId, slotIndex)
+    if SCENE_MANAGER:IsShowing("mailInbox") then return true end
+    local interaction = GetInteractionType()
+    if not KEEPING_INTERACTIONS[interaction] then return false end
+    if interaction == INTERACTION_CRAFT then
+        return not DECONSTRUCTION_RESULT_CATEGORIES[CATEGORY_BY_ITEM_TYPE[GetItemType(bagId, slotIndex)]]
+    end
+    return true
+end
+
+local ScheduleExcessCheck -- defined below
+
+local function OnBackpackChanged(_, bagId, slotIndex, _, _, _, stackCountChange)
     local itemId = GetItemId(bagId, slotIndex)
     -- Ultra Assistant's own moves (deposits, withdrawals by category, splits) are not someone else's
     local ownMove = visit and visit.currentMove
     if ownMove and ownMove.itemId == itemId then return end
+    local kept = GetKeptItems()
     if stackCountChange < 0 then
-        -- used up (crafted, turned in, ...): fewer to keep
-        local kept = keptAfterWithdrawal[itemId]
-        if kept then keptAfterWithdrawal[itemId] = kept + stackCountChange > 0 and kept + stackCountChange or nil end
-        return
+        -- used up (crafted, turned in, sold, ...): fewer to keep
+        if kept[itemId] then kept[itemId] = kept[itemId] + stackCountChange > 0 and kept[itemId] + stackCountChange or nil end
+    elseif stackCountChange > 0 and itemId ~= 0 and IsKeptGain(bagId, slotIndex) then
+        kept[itemId] = (kept[itemId] or 0) + stackCountChange
     end
-    local interaction = GetInteractionType()
-    if interaction ~= INTERACTION_BANK and interaction ~= INTERACTION_GUILDBANK then return end
-    keptAfterWithdrawal[itemId] = (keptAfterWithdrawal[itemId] or 0) + stackCountChange
+    Banking.ScheduleExcessCheck()
 end
 
 local function FindBackpackSource(itemId, missing, location)
@@ -660,27 +686,27 @@ local function FindFreeSlotForSplit()
     end
 end
 
--- Items in the backpack above a rule's amount that may be destroyed (not locked, not protected by FCO ItemSaver)
+-- Items in the backpack above a rule's amount that may be destroyed (not locked, not protected by FCO ItemSaver,
+-- not kept because they came from a bank, a store, the mail or crafting)
 function Banking.GetBackpackExcess(itemId)
     local rule = GetRules()[itemId]
     if not rule or not rule.destroyExcess or not GetSettings().destroyExcess.enabled then return 0 end
     local excess = Banking.CountOwned(itemId, rule) - rule.amount
     if excess <= 0 then return 0 end
-    local destroyable = 0
+    local unprotected = 0
     Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
         if GetItemId(BAG_BACKPACK, slotIndex) == itemId and not IsItemPlayerLocked(BAG_BACKPACK, slotIndex)
                 and not UA.FCOIS.IsDestroyLocked(BAG_BACKPACK, slotIndex) then
-            destroyable = destroyable + GetSlotStackSize(BAG_BACKPACK, slotIndex)
+            unprotected = unprotected + GetSlotStackSize(BAG_BACKPACK, slotIndex)
         end
     end)
-    return zo_min(excess, destroyable)
+    return zo_max(0, zo_min(excess, unprotected, GetFreeCount(itemId)))
 end
 
--- Destroys what is in the backpack above the rule's amount, at most maxQuantity (nil: all of it): whole stacks,
--- smallest first; of the last stack only the part needed is split off and destroyed. Locked and FCO ItemSaver
--- protected items are kept.
-function Banking.DestroyBackpackExcess(itemId, maxQuantity)
-    local remaining = zo_min(Banking.GetBackpackExcess(itemId), maxQuantity or math.huge)
+-- Destroys what is in the backpack above the rule's amount: whole stacks, smallest first; of the last stack only the
+-- part needed is split off and destroyed. Returns true when a split was started (it has to finish first).
+function Banking.DestroyBackpackExcess(itemId)
+    local remaining = Banking.GetBackpackExcess(itemId)
     if remaining <= 0 then return end
     local stacks = {}
     Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
@@ -704,68 +730,49 @@ function Banking.DestroyBackpackExcess(itemId, maxQuantity)
             pendingSplits[emptySlot] = { itemId = itemId, quantity = remaining }
             Events.CallLater("BankingSplitTimeout_" .. emptySlot, 3000, function() pendingSplits[emptySlot] = nil end)
             Utils.MoveItem(BAG_BACKPACK, stack.slotIndex, BAG_BACKPACK, emptySlot, remaining)
-            return
+            return true
         end
     end
 end
 
--- What deconstructing and refining at a crafting station gives counts like loot for "destroy above the amount"
--- (crafted items, e.g. for writs, are still never destroyed). Items can not be moved or destroyed reliably while a
--- station is in use, so the backpack is counted when the station opens and again when it closes; what was gained
--- in between is handled then. This does not depend on the game's inventory events during crafting.
-local DECONSTRUCTION_RESULT_CATEGORIES = {
-    blacksmithing = true, clothing = true, woodworking = true, jewelry = true, enchanting = true,
-    styleMaterials = true, traitItems = true, furnishingMaterials = true,
-}
-local countsAtStationStart
+-- "Destroy above the amount" is checked for all rules a moment after the backpack changes, after logging in and
+-- every 15 s, so nothing is missed however the items came (loot, deconstructing, refining, stacking up).
+-- Not while a bank, store, mail or crafting station is in use: then it waits until that is closed.
+local EXCESS_CHECK_DELAY_MS = 1000
+local EXCESS_CHECK_INTERVAL_MS = 15000
 
-local function IsDeconstructionResultRule(rule)
-    return DECONSTRUCTION_RESULT_CATEGORIES[CATEGORY_BY_ITEM_TYPE[GetItemLinkItemType(rule.link)]] == true
+local function IsBusy()
+    return visit ~= nil or GetInteractionType() ~= INTERACTION_NONE or SCENE_MANAGER:IsShowing("mailInbox")
+            or next(pendingSplits) ~= nil
 end
 
-local function OnCraftingStationOpened()
-    countsAtStationStart = {}
+local function CheckAllExcess()
+    if not GetSettings().destroyExcess.enabled then return end
+    if IsBusy() then return ScheduleExcessCheck() end
+    local itemIds = {}
     for itemId, rule in pairs(GetRules()) do
-        if rule.destroyExcess and IsDeconstructionResultRule(rule) then
-            countsAtStationStart[itemId] = Utils.CountItemId(BAG_BACKPACK, itemId)
-        end
+        if rule.destroyExcess and Banking.GetBackpackExcess(itemId) > 0 then itemIds[#itemIds + 1] = itemId end
     end
-end
-
-local function OnCraftingStationClosed()
-    if not countsAtStationStart then return end
-    local gains = {}
-    for itemId, before in pairs(countsAtStationStart) do
-        local gained = Utils.CountItemId(BAG_BACKPACK, itemId) - before
-        if gained > 0 then gains[#gains + 1] = { itemId = itemId, quantity = gained } end
-    end
-    countsAtStationStart = nil
-    -- a moment later (the station is really closed), one item after the other (a split has to finish first)
-    Events.CallLater("BankingStationGains", 500, function()
-        Utils.RunQueue("BankingStationGains", gains, 500, function(gain)
-            Banking.DestroyBackpackExcess(gain.itemId, gain.quantity)
-        end)
+    -- one item after the other: a split has to arrive before the next one starts
+    Utils.RunQueue("BankingExcess", itemIds, 400, function(itemId)
+        if not IsBusy() then Banking.DestroyBackpackExcess(itemId) end
     end)
 end
+Banking.CheckAllExcess = CheckAllExcess
 
-local function OnBackpackSlotChanged(_, bagId, slotIndex, _, _, _, stackCountChange)
+ScheduleExcessCheck = function()
+    Events.CallLater("BankingExcessCheck", EXCESS_CHECK_DELAY_MS, CheckAllExcess)
+end
+Banking.ScheduleExcessCheck = ScheduleExcessCheck
+
+local function OnSplitArrived(_, bagId, slotIndex)
     local pending = pendingSplits[slotIndex]
-    if pending then
-        pendingSplits[slotIndex] = nil
-        Events.Cancel("BankingSplitTimeout_" .. slotIndex)
-        if GetItemId(bagId, slotIndex) == pending.itemId and GetSlotStackSize(bagId, slotIndex) == pending.quantity then
-            UA.Junk.DestroySlot(bagId, slotIndex)
-        end
-        return
+    if not pending then return end
+    pendingSplits[slotIndex] = nil
+    Events.Cancel("BankingSplitTimeout_" .. slotIndex)
+    if GetItemId(bagId, slotIndex) == pending.itemId and GetSlotStackSize(bagId, slotIndex) == pending.quantity then
+        UA.Junk.DestroySlot(bagId, slotIndex)
     end
-    if stackCountChange <= 0 or visit then return end
-    local itemId = GetItemId(bagId, slotIndex)
-    if not GetRules()[itemId] then return end
-    -- at a crafting station: handled when it closes (see above); bank, mail, stores: never
-    if countsAtStationStart or UA.Junk.IsItemFromExcludedSource() then return end
-    -- only up to what just came in: items you took out of a bank yourself (or an add-on did, e.g. for crafting
-    -- writs) stay, even when the total is above the amount
-    Banking.DestroyBackpackExcess(itemId, stackCountChange)
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -778,17 +785,14 @@ function Banking.UpdateEventRegistrations()
     Events.SetRegistered((settings.items.enabled and settings.items.guild) or settings.categories.enabled,
             "BankingGuildBankReady", EVENT_GUILD_BANK_ITEMS_READY, OnGuildBankReady)
     Events.Register("BankingCloseGuildBank", EVENT_CLOSE_GUILD_BANK, EndVisit)
-    -- no "is new item" filter: looting onto an existing stack can push the item over its amount too
-    Events.SetRegistered(settings.destroyExcess.enabled, "BankingDestroyExcess", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackSlotChanged,
-            REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
-            REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
-    -- items taken out of a bank by you or another add-on are not put back (see keptAfterWithdrawal)
-    Events.Register("BankingWithdrawWatch", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackChangedAtBank,
-            REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
-            REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
-    Events.SetRegistered(settings.destroyExcess.enabled, "BankingStationOpened", EVENT_CRAFTING_STATION_INTERACT, OnCraftingStationOpened)
-    Events.SetRegistered(settings.destroyExcess.enabled, "BankingStationClosed", EVENT_END_CRAFTING_STATION_INTERACT,
-            OnCraftingStationClosed)
+    -- every backpack change: kept items (bank, store, mail, crafting) and the "destroy above the amount" check
+    Events.Register("BankingBackpack", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackChanged,
+            REGISTER_FILTER_BAG_ID, BAG_BACKPACK)
+    Events.SetRegistered(settings.destroyExcess.enabled, "BankingSplits", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnSplitArrived,
+            REGISTER_FILTER_BAG_ID, BAG_BACKPACK)
+    Events.SetRegistered(settings.destroyExcess.enabled, "BankingExcessOnLogin", EVENT_PLAYER_ACTIVATED, ScheduleExcessCheck)
+    Events.Cancel("BankingExcessTimer")
+    if settings.destroyExcess.enabled then Events.Every("BankingExcessTimer", EXCESS_CHECK_INTERVAL_MS, CheckAllExcess) end
 end
 
 function Banking:Initialize()

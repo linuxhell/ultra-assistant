@@ -20,6 +20,8 @@ local function reset()
     T.store, T.prices, T.loot = {}, {}, { items = {}, currency = {} }
     FCOIS = nil
     UA.Settings.Replace(UA.Settings.defaults)
+    ZO_ClearTable(UA.characterData.banking.kept)
+    UA.Banking.UpdateEventRegistrations()
 end
 
 local function newItem(slotIndex, item, isNew, bagId)
@@ -737,6 +739,7 @@ do
         local existing = T.bags[BAG_BACKPACK][slotIndex]
         if existing then existing.stack = existing.stack + change else T.Put(BAG_BACKPACK, slotIndex, { itemId = itemId, link = link, stack = stack }) end
         T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, slotIndex, existing == nil, 0, INVENTORY_UPDATE_REASON_DEFAULT, change)
+        T.RunUpdates(10)
     end
 
     loot(1, 800, "leather", 5, 5)
@@ -1412,20 +1415,20 @@ do
     UA.Banking.UpdateEventRegistrations()
     T.Fire(EVENT_PLAYER_ACTIVATED)
     T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 30, "withdrawn apples kept (bank open, after closing, after login)")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 20, "the 20 withdrawn apples kept, the 10 looted ones above the amount destroyed")
     -- looting more: only the looted ones go
     newItem(8, { itemId = 1402, link = "apple", stack = 4, maxStack = 200 })
     T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 30, "only the 4 looted ones destroyed, not the withdrawn ones: " .. UA.Utils.CountItemId(BAG_BACKPACK, 1402))
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 20, "looted ones destroyed, withdrawn ones kept: " .. UA.Utils.CountItemId(BAG_BACKPACK, 1402))
 
     -- without the destroy box (or with the setting off) nothing is destroyed
     UA.Banking.SetRule(1402, { link = "apple", location = "bank", amount = 100, destroyExcess = false })
     T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 30, "rule without destroy: kept")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 20, "rule without destroy: kept")
     UA.settings.Banking.destroyExcess.enabled = false
     UA.Banking.SetRule(1402, { link = "apple", location = "bank", amount = 100, destroyExcess = true })
     T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 30, "setting off: kept")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 20, "setting off: kept")
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -1560,7 +1563,7 @@ do
     T.interaction = INTERACTION_NONE
     T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
     T.RunUpdates()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 1601) == 4, "after leaving: the 3 gained there destroyed, the 4 from before kept: "
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 1601) == 0, "after leaving: everything above the amount destroyed (bank already full): "
             .. UA.Utils.CountItemId(BAG_BACKPACK, 1601))
 
     -- every kind of deconstruction result
@@ -1581,7 +1584,9 @@ do
     T.Put(BAG_BANK, 50, { itemId = 1607, link = "potion", itemType = ITEMTYPE_POTION, stack = 10, maxStack = 100 })
     UA.settings.Banking.items.rules[1607] = { link = "potion", location = "bank", amount = 10, destroyExcess = true }
     T.Fire(EVENT_CRAFTING_STATION_INTERACT, CRAFTING_TYPE_ALCHEMY)
-    T.Put(BAG_BACKPACK, 30, { itemId = 1607, link = "potion", itemType = ITEMTYPE_POTION, stack = 4, maxStack = 100 })
+    T.interaction = INTERACTION_CRAFT
+    newItem(30, { itemId = 1607, link = "potion", itemType = ITEMTYPE_POTION, stack = 4, maxStack = 100 })
+    T.interaction = INTERACTION_NONE
     T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
     T.RunUpdates()
     check(UA.Utils.CountItemId(BAG_BACKPACK, 1607) == 4, "crafted potion kept")
@@ -1728,6 +1733,26 @@ do
     T.craftingMode, T.quests, T.questTypes = 0, {}, {}
     worker.refine.enabled, worker.deconstruct.enabled = false, false
     UA.Worker.UpdateEventRegistrations()
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- The backpack is watched all the time: even items that came without any inventory message are caught
+
+do
+    reset()
+    ZO_ClearTable(UA.settings.Banking.items.rules)
+    UA.settings.Banking.items.rules[2101] = { link = "quartz", location = "bank", amount = 50, destroyExcess = true }
+    T.Item({ itemId = 2101, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT })
+    T.Put(BAG_BANK, 0, { itemId = 2101, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 50, maxStack = 200 })
+    T.Put(BAG_BACKPACK, 1, { itemId = 2101, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 9, maxStack = 200 })
+    T.RunUpdates(10) -- the regular check
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 2101) == 0, "found by the regular check, no message needed")
+    -- withdrawn items are remembered per character (saved), so a /reloadui does not forget them
+    T.interaction = INTERACTION_BANK
+    newItem(2, { itemId = 2101, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 6, maxStack = 200 })
+    T.interaction = INTERACTION_NONE
+    T.RunUpdates(10)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 2101) == 6 and UA.characterData.banking.kept[2101] == 6, "withdrawn ones kept and saved")
 end
 
 print(string.format("RESULT %d pass, %d fail", results.pass, results.fail))
