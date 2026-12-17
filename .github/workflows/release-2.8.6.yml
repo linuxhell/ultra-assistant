@@ -1,0 +1,32 @@
+name: Publish Ultra Assistant 2.8.6
+on:
+  push:
+    branches: [release/2.8.6]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cb813aa1949f4bac264187eac6d33a591faf742c
+          persist-credentials: false
+      - name: Package and publish the verified add-on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "cb813aa1949f4bac264187eac6d33a591faf742c"
+          grep -Fx '## Version: 2.8.6' UltraAssistant/UltraAssistant.txt
+          git archive --format=zip --output=UltraAssistant-2.8.6.zip HEAD UltraAssistant
+          unzip -tq UltraAssistant-2.8.6.zip
+          cat > notes.md <<'NOTES'
+          Download **UltraAssistant-2.8.6.zip** and extract the UltraAssistant folder into your ESO AddOns directory.
+
+          - Faster personal bank deposits and improved handling of mixed stacks and delayed inventory updates.
+          - Check excess after looting, crafting, closing the bank and full inventory refreshes. Use `/ua bankstatus` to diagnose transfers.
+          - On first activation, old protection counts for unlocked deconstruction materials can be cleared when the bank already meets an enabled destruction target. Review your rules before updating. Older saves cannot distinguish untracked purchases, mail or withdrawals from stale protection.
+          NOTES
+          gh release create v2.8.6 UltraAssistant-2.8.6.zip --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title 'Ultra Assistant 2.8.6' --notes-file notes.md --latest
