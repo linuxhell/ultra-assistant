@@ -3,7 +3,7 @@
 UltraAssistant = {
     name = "UltraAssistant",
     displayName = "Ultra Assistant",
-    version = "2.9.6",
+    version = "2.9.7",
     savedVariablesName = "UltraAssistantSavedVariables",
     savedVariablesVersion = 1,
 

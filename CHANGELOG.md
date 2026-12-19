@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.7
+- Use the configured quality rows and destruction limits for newly stolen gear before laundering, including green gear. Eligible pieces are marked as junk before destruction. Sets and traited equipment remain excluded.
+- Right-click an eligible stolen piece already in the backpack and choose Ultra Assistant > Mark as junk and destroy to apply the rule to that piece.
+
 ## 2.9.6
 - Check newly stolen normal gear against the Junk grid and destruction limits before laundering, including manual theft while standing. Turn this off under Stolen items & fence.
 - Inspect backpack item facts and the rule result with `/ua junkstatus ID`.

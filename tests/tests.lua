@@ -1143,6 +1143,61 @@ do
     reset()
 end
 
+-- Green Iron Cuirass, manual theft while standing. The 39g limit is inclusive.
+do
+    reset()
+    T.stealth = STEALTH_STATE_NONE
+    local junk, stolen = UA.settings.Junk, UA.settings.Stolen
+    junk.destroy.enabled, junk.destroy.maxValue, junk.destroy.maxQuality = true, 39, 5
+    stolen.actions.armor = "launder"
+    local grid = junk.rules.gear.armor.byQuality
+    for quality = 1, 5 do grid[quality] = "noTrait" end
+    local function cuirass(price, quality)
+        return { itemId = 98001, link = "Iron Cuirass", itemType = ITEMTYPE_ARMOR, armorType = ARMORTYPE_HEAVY,
+                 equipType = EQUIP_TYPE_CHEST, quality = quality or 2, stolen = true, sellValue = price }
+    end
+    local piece = cuirass(22)
+    newItem(1, piece)
+    check(not T.bags[BAG_BACKPACK][1], "green 22g cuirass destroyed while standing")
+    check(piece.junk and T.calls[1].name == "SetItemIsJunk" and T.calls[2].name == "DestroyItem", "mark before destruction")
+    newItem(1, cuirass(40))
+    check(T.bags[BAG_BACKPACK][1] and not T.bags[BAG_BACKPACK][1].junk, "above limit remains for laundering")
+    grid[2] = "keep"
+    newItem(1, cuirass(22))
+    check(T.bags[BAG_BACKPACK][1] ~= nil, "green row disabled")
+    grid[2] = "noTrait"
+    junk.destroy.maxQuality = 1
+    newItem(1, cuirass(22))
+    check(T.bags[BAG_BACKPACK][1] ~= nil, "configured white cap respected")
+    junk.destroy.maxQuality = 5
+    for _, flag in ipairs({ "locked", "set", "crafted", "quest", "crownStore" }) do
+        local protected = cuirass(22)
+        protected[flag] = true
+        newItem(1, protected)
+        check(T.bags[BAG_BACKPACK][1] and not protected.junk, "protected green item: " .. flag)
+    end
+    for quality = 1, 5 do
+        newItem(1, cuirass(39, quality))
+        check(not T.bags[BAG_BACKPACK][1], "use configured gear quality row " .. quality)
+        newItem(1, cuirass(40, quality))
+        check(T.bags[BAG_BACKPACK][1] and not T.bags[BAG_BACKPACK][1].junk, "respect price at quality " .. quality)
+    end
+    local old = T.Put(BAG_BACKPACK, 1, cuirass(22))
+    local other = T.Put(BAG_BACKPACK, 2, cuirass(22))
+    local command = UA.ContextMenu.GetEntries(BAG_BACKPACK, 1)[1]
+    check(command.label == "Mark as junk and destroy", "manual action for eligible gear")
+    old.locked = true
+    command.callback()
+    check(not old.junk and T.bags[BAG_BACKPACK][1], "recheck protection after opening menu")
+    old.locked = false
+    command.callback()
+    check(old.junk and not T.bags[BAG_BACKPACK][1] and not other.junk and T.bags[BAG_BACKPACK][2], "single existing piece only")
+    FCOIS = { IsDestroyLocked = function() return true end }
+    newItem(1, cuirass(22))
+    check(T.bags[BAG_BACKPACK][1] and not T.bags[BAG_BACKPACK][1].junk, "destroy lock prevents marking too")
+    reset()
+end
+
 -- Manual theft can grow an existing stack without the new-item flag.
 do
     reset()

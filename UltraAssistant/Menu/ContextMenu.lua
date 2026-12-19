@@ -51,6 +51,15 @@ function ContextMenu.GetEntries(bagId, slotIndex)
         entries[#entries + 1] = { label = "-", callback = function() end }
     end
 
+    local candidate = bagId == BAG_BACKPACK and UA.Junk.StolenGearCandidate(slotIndex)
+    if candidate then
+        entries[#entries + 1] = {
+            label = GetString(SI_ULTRAASSISTANT_CONTEXT_DESTROY_GEAR),
+            callback = function() UA.Junk.ApplyStolenGearRule(slotIndex, candidate) end,
+        }
+        entries[#entries + 1] = { label = "-", callback = function() end }
+    end
+
     local rule = UA.Banking.GetRule(itemId)
     entries[#entries + 1] = {
         label = GetString(rule and SI_ULTRAASSISTANT_CONTEXT_EDIT_RULE or SI_ULTRAASSISTANT_CONTEXT_ADD_RULE),

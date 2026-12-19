@@ -93,7 +93,7 @@ function Junk.ShouldDestroyJunk(item, settings, stolenSettings)
     return destroy.enabled and item.sellValue <= destroy.maxValue and item.quality <= destroy.maxQuality
 end
 
--- Check regular gear rules only for plain clothing or common gear headed
+-- Check regular gear rules only for plain clothing or gear headed
 -- for laundering. A separate stolen limit, when enabled, takes precedence.
 local function ShouldDestroyStolenGear(item, settings, stolen, action)
     if not stolen.enabled or not item.gearType or item.isSet or item.hasTrait
@@ -101,7 +101,7 @@ local function ShouldDestroyStolenGear(item, settings, stolen, action)
     if item.isCivilianClothing then
         if not stolen.useClothingRules then return false end
     elseif not stolen.useNormalGearRules or action ~= UA.Stolen.ACTION_LAUNDER
-            or item.quality > ITEM_DISPLAY_QUALITY_NORMAL or not item.canMarkGear then
+            or not item.canMarkGear then
         return false
     end
     local limits = stolen.destroy.enabled and stolen.destroy or settings.destroy
@@ -135,7 +135,7 @@ function Junk.Evaluate(item, settings, stolenSettings)
     local destroy
     if item.isStolen then
         local action = UA.Stolen.GetAction(item, stolenSettings, settings.rules)
-        if ShouldDestroyStolenGear(item, settings, stolenSettings, action) then return Junk.ACTION_DESTROY end
+        if ShouldDestroyStolenGear(item, settings, stolenSettings, action) then return Junk.ACTION_DESTROY, true end
         if action == UA.Stolen.ACTION_DESTROY then return Junk.ACTION_DESTROY end
         if action ~= UA.Stolen.ACTION_SELL then return nil end
         destroy = stolenSettings.destroy
@@ -270,6 +270,28 @@ local function MarkListedArmor(slotIndex)
     end
 end
 
+-- Only the gear-grid path marks before destruction. Do not mark a protected
+-- piece for sale or destroy a replacement if a slot changes during marking.
+local function MarkAndDestroyGear(slot, link)
+    if UA.FCOIS.IsDestroyLocked(BAG_BACKPACK, slot) then return end
+    MarkAsJunk(BAG_BACKPACK, slot, link)
+    if GetItemId(BAG_BACKPACK, slot) == 0 or Utils.GetItemLink(BAG_BACKPACK, slot) ~= link
+            or not IsItemStolen(BAG_BACKPACK, slot) or UA.FCOIS.IsSellLocked(BAG_BACKPACK, slot) then return end
+    Junk.DestroySlot(BAG_BACKPACK, slot)
+end
+
+-- Recheck a single existing item, both when opening the menu and on click.
+function Junk.StolenGearCandidate(slot)
+    if not IsItemStolen(BAG_BACKPACK, slot) or UA.FCOIS.IsDestroyLocked(BAG_BACKPACK, slot) then return end
+    local item, link = Junk.GetItemFacts(BAG_BACKPACK, slot)
+    local _, matched = Junk.Evaluate(item, GetSettings(), UA.settings.Stolen)
+    if matched then return link end
+end
+
+function Junk.ApplyStolenGearRule(slot, link)
+    if link and Junk.StolenGearCandidate(slot) == link then MarkAndDestroyGear(slot, link) end
+end
+
 local function OnInventoryUpdate(_, bagId, slotIndex, isNew, _, _, stackChange)
     -- the slot can already be empty again, e.g. when Banking destroyed the item above a rule's amount first
     if GetItemId(bagId, slotIndex) == 0 then return end
@@ -279,8 +301,10 @@ local function OnInventoryUpdate(_, bagId, slotIndex, isNew, _, _, stackChange)
         return MarkListedArmor(slotIndex)
     end
     local item, itemLink = Junk.GetItemFacts(bagId, slotIndex)
-    local action = Junk.Evaluate(item, GetSettings(), UA.settings.Stolen)
-    if action == Junk.ACTION_JUNK then
+    local action, matchedGear = Junk.Evaluate(item, GetSettings(), UA.settings.Stolen)
+    if matchedGear then
+        MarkAndDestroyGear(slotIndex, itemLink)
+    elseif action == Junk.ACTION_JUNK then
         MarkAsJunk(bagId, slotIndex, itemLink)
     elseif action == Junk.ACTION_DESTROY then
         Junk.DestroySlot(bagId, slotIndex)
