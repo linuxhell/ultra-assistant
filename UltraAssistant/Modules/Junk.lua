@@ -205,7 +205,11 @@ function Junk.DestroySlot(bagId, slotIndex)
     local itemLink = Utils.GetItemLink(bagId, slotIndex)
     local quantity = GetSlotStackSize(bagId, slotIndex)
     DestroyItem(bagId, slotIndex)
-    Utils.Print(SI_ULTRAASSISTANT_JUNK_CHAT_DESTROYED, quantity, itemLink)
+    if bagId == BAG_BACKPACK then
+        Utils.Print(SI_ULTRAASSISTANT_JUNK_CHAT_DESTROYED, quantity, itemLink)
+    else
+        Utils.Print(SI_ULTRAASSISTANT_JUNK_CHAT_STORAGE_REQUEST, quantity, itemLink)
+    end
     return true
 end
 
@@ -333,10 +337,21 @@ function Junk.ToggleJunkUnderMouse()
     SetItemIsJunk(bagId, slotIndex, not IsItemJunk(bagId, slotIndex))
 end
 
--- Only items in the backpack up to the quality chosen in the settings, never locked or protected ones.
+-- Only the currently open personal storage is actionable. Inventory add-ons
+-- can show cached contents from other banks even when they are closed.
+local function CanDestroyHere(bagId)
+    if bagId == BAG_BACKPACK then return true end
+    if not bagId or not IsBankOpen() then return false end
+    local open = GetBankingBag()
+    if bagId == BAG_BANK or bagId == BAG_SUBSCRIBER_BANK then
+        return open == BAG_BANK or open == BAG_SUBSCRIBER_BANK
+    end
+    return bagId == open and IsHouseBankBag(bagId)
+end
+
 function Junk.DestroyUnderMouse()
     local bagId, slotIndex = GetItemUnderMouse()
-    if bagId ~= BAG_BACKPACK then return end
+    if not CanDestroyHere(bagId) then return end
     local quality = GetItemLinkDisplayQuality(Utils.GetItemLink(bagId, slotIndex))
     if quality > GetSettings().keys.destroyMaxQuality then
         Utils.PrintAlways(SI_ULTRAASSISTANT_JUNK_CHAT_DESTROY_KEY_QUALITY)

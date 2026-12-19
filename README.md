@@ -27,7 +27,7 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 - **Companion items:** keep, mark as junk, or destroy new companion items up to a quality.
 - **Permanent junk:** a list of items that are always junk (right-click menu or key binding). Right-click each equipped Soul Shriven starter piece and select Ultra Assistant > Add to permanent junk. The rule follows the item ID across characters using the same settings. Equipped pieces stay equipped until you take them off.
 - **Sell** junk at merchants; **destroy** junk up to a value and quality instead of marking it.
-- **Keys** (*Controls > Ultra Assistant*): mark / unmark junk, permanent junk, destroy the item under the mouse (with a quality limit).
+- **Keys** (*Controls > Ultra Assistant*): mark / unmark junk, permanent junk, destroy the entire stack under the mouse in your backpack, open personal bank or open home storage (with a quality limit). Guild storage and equipped items are excluded.
 
 ### Stolen items & fence
 - **An action for each of 29 kinds** of stolen items: keep, launder, sell at the fence, or destroy. Wondrous Nowhere Keys are laundered by default and are never sold or destroyed.

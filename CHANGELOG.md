@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.3
+- The existing Destroy key now requests destruction of the full stack under the cursor in the open personal bank, subscriber bank and home storage. Quality and lock protections still apply. Equipped items and guild banks are excluded.
+- Includes permanent junk support for equipped Soul Shriven starter clothing from 2.9.2.
+
 ## 2.9.2
 - Add or remove equipped starter clothing such as Soul Shriven pieces from permanent junk. Each piece is opt-in by item ID. Equipped gear stays untouched.
 - Listed armor is checked on entering the game and when moved to the backpack, including swaps that do not report a new item.

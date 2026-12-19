@@ -978,6 +978,26 @@ do
     T.links[T.bags[BAG_BACKPACK][9].link].quality = 1
     UltraAssistant.Junk.DestroyUnderMouse()
     check(T.bags[BAG_BACKPACK][9] == nil, "destroy key destroys")
+    local function tryStorage(bag, opened, item, expected)
+        T.openBank = opened
+        T.Put(bag, 0, item)
+        T.mouseControl = { dataEntry = { data = { bagId = bag, slotIndex = 0 } } }
+        local before = #T.CallsOf("DestroyItem")
+        UA.Junk.DestroyUnderMouse()
+        check((T.bags[bag][0] == nil) == expected and #T.CallsOf("DestroyItem") == before + (expected and 1 or 0),
+              "destroy key bag " .. bag .. " open " .. tostring(opened))
+    end
+    tryStorage(BAG_BANK, BAG_BANK, { quality = 1, stack = 20 }, true)
+    tryStorage(BAG_SUBSCRIBER_BANK, BAG_BANK, { quality = 1 }, true)
+    tryStorage(BAG_HOUSE_BANK_ONE, BAG_HOUSE_BANK_ONE, { quality = 1 }, true)
+    tryStorage(BAG_FURNITURE_VAULT, BAG_FURNITURE_VAULT, { quality = 1 }, true)
+    tryStorage(BAG_HOUSE_BANK_ONE, BAG_HOUSE_BANK_TEN, { quality = 1 }, false)
+    tryStorage(BAG_BANK, nil, { quality = 1 }, false)
+    tryStorage(BAG_BANK, BAG_BANK, { quality = 3 }, false)
+    tryStorage(BAG_BANK, BAG_BANK, { quality = 1, locked = true }, false)
+    tryStorage(BAG_GUILDBANK, BAG_GUILDBANK, { quality = 1 }, false)
+    tryStorage(BAG_WORN, BAG_BANK, { quality = 1 }, false)
+    T.openBank, T.mouseControl = nil, nil
     UA.settings.General.silentMode = true
     T.chat = {}
     newItem(1, { itemType = ITEMTYPE_TRASH })
