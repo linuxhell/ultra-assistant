@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.4
+- Apply stolen-item rules to items added to existing stolen stacks, including manual theft while standing. Automatic theft still requires concealment.
+- Destroy applies to the entire stack. Cheap stolen junk uses the total stack value and configured quality limit.
+
 ## 2.9.3
 - The existing Destroy key now requests destruction of the full stack under the cursor in the open personal bank, subscriber bank and home storage. Quality and lock protections still apply. Equipped items and guild banks are excluded.
 - Includes permanent junk support for equipped Soul Shriven starter clothing from 2.9.2.

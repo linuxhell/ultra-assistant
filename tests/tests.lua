@@ -1058,6 +1058,52 @@ do
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- Manual theft can grow an existing stack without the new-item flag.
+do
+    reset()
+    local stolen = UA.settings.Stolen
+    stolen.actions.potions = "destroy"
+    local function receive(slot, delta, extra)
+        local item = extra or {}
+        item.itemId, item.itemType, item.stack = 7400, ITEMTYPE_POTION, 3
+        if item.stolen == nil then item.stolen = true end
+        T.Put(BAG_BACKPACK, slot, item)
+        T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, slot, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, delta)
+        return T.bags[BAG_BACKPACK][slot]
+    end
+    for _, state in ipairs({ STEALTH_STATE_NONE, STEALTH_STATE_DETECTED, STEALTH_STATE_HIDDEN }) do
+        T.stealth = state
+        check(not receive(1, 1), "destroy applies to stolen stack gains regardless of stance")
+    end
+    T.stealth = STEALTH_STATE_NONE
+    UA.settings.Loot.autoLoot.stealWhenConcealed = false
+    UA.settings.Loot.autoLoot.enabled = false
+    UA.Loot.UpdateEventRegistrations()
+    check(not receive(1, 3), "manual theft with both loot switches off")
+    check(receive(2, 0) and receive(3, -1), "ignore unchanged and shrinking stacks")
+    check(receive(4, 1, { stolen = false }), "legal stack excluded")
+    check(receive(5, 1, { locked = true }) and receive(6, 1, { crownStore = true }), "protected stolen stacks stay")
+    FCOIS = { IsDestroyLocked = function() return true end }
+    check(receive(7, 1), "destroy lock respected on manual theft")
+    FCOIS = nil
+    stolen.enabled = false
+    check(receive(8, 1), "disabled stolen handling respected")
+    stolen.enabled = true
+    for _, action in ipairs({ "keep", "launder" }) do
+        stolen.actions.potions = action
+        local item = receive(9, 1)
+        check(item and not item.junk, "preserve stolen " .. action .. " stacks")
+    end
+    stolen.actions.potions = "sell"
+    stolen.destroy.enabled, stolen.destroy.maxValue, stolen.destroy.maxQuality = true, 30, ITEM_DISPLAY_QUALITY_NORMAL
+    check(not receive(10, 1, { sellValue = 10 }), "cheap stolen junk at total stack limit")
+    local costly = receive(11, 1, { sellValue = 11 })
+    check(costly and costly.junk, "total stack above limit stays for fence")
+    check(#T.CallsOf("LootItemById") == 0, "inventory rules never initiate theft")
+    reset()
+    UA.Loot.UpdateEventRegistrations()
+end
+
 -- Food, potions and poisons
 
 do

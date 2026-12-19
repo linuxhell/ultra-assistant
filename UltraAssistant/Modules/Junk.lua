@@ -225,10 +225,14 @@ local function MarkListedArmor(slotIndex)
     end
 end
 
-local function OnNewItem(_, bagId, slotIndex, isNew)
-    if not isNew then return MarkListedArmor(slotIndex) end
+local function OnInventoryUpdate(_, bagId, slotIndex, isNew, _, _, stackChange)
     -- the slot can already be empty again, e.g. when Banking destroyed the item above a rule's amount first
     if GetItemId(bagId, slotIndex) == 0 then return end
+    -- Manual theft and auto-loot can both merge into a stolen stack.
+    -- Never treat a junk toggle, a loss or a legal stack increase as theft.
+    if not isNew and not (stackChange and stackChange > 0 and IsItemStolen(bagId, slotIndex)) then
+        return MarkListedArmor(slotIndex)
+    end
     local item, itemLink = Junk.GetItemFacts(bagId, slotIndex)
     local action = Junk.Evaluate(item, GetSettings(), UA.settings.Stolen)
     if action == Junk.ACTION_JUNK then
@@ -430,8 +434,8 @@ end
 -- Setup and settings of older versions
 
 function Junk.UpdateEventRegistrations()
-    -- Gear swaps can be reported without the new-item flag.
-    Events.Register("JunkNewItem", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnNewItem,
+    -- Gear swaps and gains in existing stolen stacks may lack the new-item flag.
+    Events.Register("JunkNewItem", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnInventoryUpdate,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
             REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
     -- "destroy cheap junk" on: any change of a backpack slot (marked as junk by hand, stack grew) is checked
