@@ -539,13 +539,15 @@ do
     T.Fire(EVENT_LOOT_CLOSED)
     autoLootControl.setFunc(false)
     check(T.gameAutoLoot == true, "game auto loot turned on again")
-    check(T.HandlerCount(EVENT_LOOT_UPDATED) == 0, "warnings alone never register loot collection")
+    check(T.HandlerCount(EVENT_LOOT_UPDATED) == 1, "hidden theft independent of regular auto loot")
     local auto = UA.settings.Loot.autoLoot
-    local function open(state)
+    local function open(state, beforeTick)
         T.Fire(EVENT_LOOT_CLOSED)
         T.stealth, T.calls = state, {}
         T.Fire(EVENT_LOOT_UPDATED)
         T.Fire(EVENT_LOOT_UPDATED)
+        if beforeTick then beforeTick() end
+        T.RunUpdates(10)
         return #T.CallsOf("LootItemById"), #T.CallsOf("LootCurrency")
     end
     T.loot.items = {
@@ -556,25 +558,62 @@ do
         { lootId = 14, link = "potion", stolen = true, quest = true },
     }
     T.loot.currency = { [CURT_MONEY] = { 0, 50 } }
-    auto.stealHidden, auto.allowPartlyOpen, auto.restoreGameAutoSteal, auto.stolen = true, true, true, true
-    T.gameAutoSteal = false
-    UA.Loot.UpdateEventRegistrations()
-    check(open(STEALTH_STATE_HIDDEN) == 0, "old theft settings cannot enable auto loot")
-    autoLootControl.setFunc(true)
     for _, state in ipairs({ STEALTH_STATE_NONE, STEALTH_STATE_HIDING, STEALTH_STATE_DETECTED,
-                              STEALTH_STATE_STEALTH, STEALTH_STATE_STEALTH_ALMOST_DETECTED,
-                              STEALTH_STATE_HIDDEN, STEALTH_STATE_HIDDEN_ALMOST_DETECTED }) do
+                              STEALTH_STATE_STEALTH, STEALTH_STATE_STEALTH_ALMOST_DETECTED }) do
         local items, coins = open(state)
-        check(items == 1 and T.CallsOf("LootItemById")[1][1] == 13, "only legal loot taken")
-        check(coins == 0, "stolen currency never taken")
-        check(#T.CallsOf("EndLooting") == 0, "manual theft stays available")
+        check(items == 0 and coins == 0, "no theft when not crouched and hidden: " .. state)
     end
-    T.loot.items = { { lootId = 15, link = "cheapRecipe" } }
-    T.loot.currency = { [CURT_MONEY] = { 10, 50 } }
-    local _, mixed = open(STEALTH_STATE_HIDDEN)
-    check(mixed == 0 and #T.CallsOf("EndLooting") == 0, "mixed currency left for player")
-    autoLootControl.setFunc(false)
-    check(not T.gameAutoSteal, "old restore flag cannot re-enable native theft")
+    for _, state in ipairs({ STEALTH_STATE_HIDDEN, STEALTH_STATE_HIDDEN_ALMOST_DETECTED }) do
+        local items, coins = open(state)
+        local calls = T.CallsOf("LootItemById")
+        check(items == 3 and calls[1][1] == 11 and calls[2][1] == 12 and calls[3][1] == 14 and coins == 1,
+              "hidden theft uses TTC and quest rules, leaves ordinary items, handles each window once")
+    end
+    UA.settings.Loot.priceFilter.keepUnknown = false
+    T.prices.goodRecipe = nil
+    UA.settings.Loot.priceFilter.keepWithoutPrice = false
+    check(open(STEALTH_STATE_HIDDEN) == 1, "respect both filter overrides for stolen loot")
+    T.prices.goodRecipe = 5000
+    UA.settings.Loot.priceFilter.keepUnknown = true
+    UA.settings.Loot.priceFilter.keepWithoutPrice = true
+    local function interrupted(callback)
+        local items, coins = open(STEALTH_STATE_HIDDEN_ALMOST_DETECTED, callback)
+        check(items == 0 and coins == 0, "cancel before first theft")
+    end
+    interrupted(function() T.stealth = STEALTH_STATE_NONE end)
+    interrupted(function() T.Fire(EVENT_LOOT_CLOSED) end)
+    auto.warnDetection = false
+    UA.Loot.UpdateEventRegistrations()
+    interrupted(function()
+        T.Fire(EVENT_STEALTH_STATE_CHANGED, "player", STEALTH_STATE_DETECTED)
+        T.Fire(EVENT_STEALTH_STATE_CHANGED, "player", STEALTH_STATE_HIDDEN)
+    end)
+    auto.warnDetection = true
+    UA.Loot.UpdateEventRegistrations()
+    check(open(STEALTH_STATE_HIDDEN, function()
+        T.RunUpdates(1)
+        T.stealth = STEALTH_STATE_DETECTED
+    end) == 0, "spotted after currency stops all items")
+    auto.includePartialEye = false
+    check(open(STEALTH_STATE_HIDDEN_ALMOST_DETECTED) == 0, "strict eye blocks partial detection")
+    auto.includePartialEye = true
+    local original = LootItemById
+    LootItemById = function(id) original(id) T.stealth = STEALTH_STATE_DETECTED end
+    check(open(STEALTH_STATE_HIDDEN) == 1, "stop if spotted partway through looting")
+    LootItemById = original
+    auto.enabled = true
+    T.loot.currency[CURT_MONEY] = { 10, 10 }
+    local items, coins = open(STEALTH_STATE_DETECTED)
+    check(items == 1 and T.CallsOf("LootItemById")[1][1] == 13 and coins == 0, "detected: normal loot only, no mixed gold")
+    auto.enabled = false
+    T.gameAutoSteal = true
+    UA.Loot.UpdateEventRegistrations()
+    check(not T.gameAutoSteal and T.gameAutoLoot, "native theft disabled independently")
+    auto.stealWhenConcealed = false
+    UA.Loot.UpdateEventRegistrations()
+    check(not T.gameAutoSteal and T.HandlerCount(EVENT_LOOT_UPDATED) == 0, "never re-enable native theft on opt-out")
+    check(open(STEALTH_STATE_HIDDEN) == 0, "no theft after opt-out")
+    T.gameAutoSteal = false
     T.Fire(EVENT_STEALTH_STATE_CHANGED, "player", STEALTH_STATE_HIDDEN_ALMOST_DETECTED)
     check(not T.warning.hidden and T.warning.text:find("WITNESS"), "partly open eye warns even without an NPC target")
     T.Fire(EVENT_STEALTH_STATE_CHANGED, "player", STEALTH_STATE_DETECTED)

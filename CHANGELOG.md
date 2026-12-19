@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.9.0
+- Filtered automatic theft defaults to on while crouched and HIDDEN, including the partly open eye. Turn off Allow the partly open eye to require a closed eye.
+- Ultra Assistant checks again after 200 ms and between thefts. Losing concealment or closing the loot window cancels pending thefts. Other add-ons and delayed detection can still expose you.
+- Native Auto Loot Stolen Items is disabled while using this feature and never re-enabled automatically.
+
 ## 2.8.9
 - Removed automatic theft and its settings. Auto loot leaves stolen items, quest items marked as stolen and currency containing stolen funds for manual collection, even when hidden.
 - Detection warnings remain available. Ultra Assistant no longer changes the game's Auto Loot Stolen Items setting.

@@ -16,7 +16,7 @@ local Loot = UA:RegisterModule({
                       keepForOtherCharacters = true },
         other = { bindUncollected = false, filletFish = false, combineFragments = false },
         space = { warning = true, threshold = 10 },
-        autoLoot = { enabled = false, warnDetection = true,
+        autoLoot = { enabled = false, stealWhenConcealed = true, includePartialEye = true, warnDetection = true,
                      closeWindow = true, showLeftBehind = true, gameAutoLootTurnedOff = false },
         priceFilter = { recipes = 0, scribing = 0, furnishings = 0, keepUnknown = true, keepWithoutPrice = true },
         icons = { enabled = true, unknown = true, known = false, setCollection = true, companion = true, size = 24, offsetX = 0 },
@@ -80,8 +80,8 @@ end
 -- Auto loot rule (no game calls in here)
 
 -- entry: itemType, isQuest, isStolen, isKnown (true/false/nil), price (nil = no price data)
-function Loot.ShouldTake(entry, settings)
-    if entry.isStolen then return false end
+function Loot.ShouldTake(entry, settings, hidden)
+    if entry.isStolen and not (settings.autoLoot.stealWhenConcealed and hidden) then return false end
     if entry.isQuest then return true end
 
     local category = CATEGORY_BY_ITEM_TYPE[entry.itemType]
@@ -98,6 +98,15 @@ end
 -- Auto loot
 
 local isLootWindowHandled = false
+
+-- Both eye positions can display HIDDEN. Never infer safety from crouching
+-- alone or from the text, which may still be fading out after detection.
+local function CanSteal(auto, state)
+    if not auto.stealWhenConcealed then return false end
+    state = state or GetUnitStealthState("player")
+    return state == STEALTH_STATE_HIDDEN
+            or (auto.includePartialEye and state == STEALTH_STATE_HIDDEN_ALMOST_DETECTED)
+end
 
 -- Follow the player's detection state, regardless of who is under the reticle.
 -- This is not a prediction of who will witness a future Blade of Woe attack.
@@ -123,14 +132,51 @@ local function UpdateStealthWarning(_, unitTag, state)
     warningLabel:SetHidden(false)
 end
 
-local function LootCurrencies()
+-- Keep the initial candidates tied to this window. Never resume after being
+-- spotted, even if concealment returns before the next timer fires.
+local pending
+local function CancelTheft()
+    pending = nil
+    Events.Cancel("HiddenLoot")
+end
+
+local function OnStealthChanged(event, unitTag, state)
+    if unitTag ~= "player" then return end
+    if not CanSteal(GetSettings().autoLoot, state) then CancelTheft() end
+    UpdateStealthWarning(event, unitTag, state)
+end
+
+local function TakeNext()
+    local auto = GetSettings().autoLoot
+    if not pending or not CanSteal(auto) then return CancelTheft() end
+    local item = table.remove(pending, 1)
+    -- Arm before looting so a synchronous close or detection cancels the timer.
+    if #pending > 0 then Events.CallLater("HiddenLoot", 80, TakeNext) else pending = nil end
+    if item.currency then
+        local amount, stolen = GetLootCurrency(item.currency)
+        if stolen > 0 and (auto.enabled or amount == 0) then LootCurrency(item.currency) end
+        return
+    end
+    for i = 1, GetNumLootItems() do
+        local id, _, _, _, _, _, _, stolen = GetLootItemInfo(i)
+        if id == item.id and stolen and GetLootItemLink(id, LINK_STYLE_BRACKETS) == item.link then
+            LootItemById(id)
+            return
+        end
+    end
+end
+
+local function LootCurrencies(auto, candidates)
     local stolenLeft = false
     for currencyType = CURT_ITERATION_BEGIN, CURT_ITERATION_END do
         local amount, stolenAmount = GetLootCurrency(currencyType)
         -- LootCurrency cannot select only the unowned part of a mixed amount.
         if stolenAmount ~= 0 then
             stolenLeft = true
-        elseif amount > 0 then
+            if stolenAmount and stolenAmount > 0 and candidates and (auto.enabled or amount == 0) then
+                candidates[#candidates + 1] = { currency = currencyType }
+            end
+        elseif auto.enabled and amount > 0 then
             LootCurrency(currencyType)
         end
     end
@@ -142,16 +188,15 @@ local function OnLootUpdated()
     isLootWindowHandled = true
 
     local settings = GetSettings()
-    if not settings.autoLoot.enabled then return end
+    local auto = settings.autoLoot
 
     local toTake, leftBehind = {}, {}
-    local isStolenLeft = LootCurrencies()
+    local candidates = CanSteal(auto) and {} or nil
+    local isStolenLeft = LootCurrencies(auto, candidates)
     for lootIndex = 1, GetNumLootItems() do
         local lootId, _, _, _, _, _, isQuest, isStolen, lootType = GetLootItemInfo(lootIndex)
-        -- Require explicit confirmation that taking the item is legal.
-        if isStolen ~= false then
-            isStolenLeft = true
-        else
+        if isStolen ~= false then isStolenLeft = true end
+        if (auto.enabled and isStolen == false) or (isStolen == true and candidates) then
             local itemLink = GetLootItemLink(lootId, LINK_STYLE_BRACKETS)
             local itemType, isKnown = ITEMTYPE_NONE, nil
             if lootType == LOOT_TYPE_ITEM then
@@ -165,15 +210,23 @@ local function OnLootUpdated()
                 isKnown = isKnown,
                 price = CATEGORY_BY_ITEM_TYPE[itemType] and UA.TTC.GetPrice(itemLink),
             }
-            if Loot.ShouldTake(entry, settings) then
-                toTake[#toTake + 1] = lootId
-            else
+            if Loot.ShouldTake(entry, settings, candidates ~= nil) then
+                if isStolen then
+                    candidates[#candidates + 1] = { id = lootId, link = itemLink }
+                else
+                    toTake[#toTake + 1] = lootId
+                end
+            elseif not isStolen then
                 leftBehind[#leftBehind + 1] = { link = itemLink, price = entry.price }
             end
         end
     end
 
-    for _, lootId in ipairs(toTake) do LootItemById(lootId) end
+    if candidates and #candidates > 0 then
+        pending = candidates
+        Events.CallLater("HiddenLoot", 200, TakeNext)
+    end
+    for _, id in ipairs(toTake) do LootItemById(id) end
 
     if #leftBehind > 0 and settings.autoLoot.showLeftBehind then
         for _, item in ipairs(leftBehind) do
@@ -190,6 +243,7 @@ local function OnLootUpdated()
 end
 
 local function OnLootClosed()
+    CancelTheft()
     isLootWindowHandled = false
 end
 
@@ -380,12 +434,18 @@ end
 
 function Loot.UpdateEventRegistrations()
     local auto = GetSettings().autoLoot
-    if not auto.enabled then isLootWindowHandled = false end
-    Events.SetRegistered(auto.warnDetection, "LootStealthWarning", EVENT_STEALTH_STATE_CHANGED, UpdateStealthWarning)
+    local isAutoLootOn = auto.enabled or auto.stealWhenConcealed
+    if not isAutoLootOn then isLootWindowHandled = false end
+    CancelTheft()
+    -- Native theft bypasses the filters. Never turn it back on automatically.
+    if auto.stealWhenConcealed and GetSetting_Bool(SETTING_TYPE_LOOT, LOOT_SETTING_AUTO_LOOT_STOLEN) then
+        SetSetting(SETTING_TYPE_LOOT, LOOT_SETTING_AUTO_LOOT_STOLEN, "0")
+    end
+    Events.SetRegistered(auto.warnDetection or auto.stealWhenConcealed, "LootStealthWarning", EVENT_STEALTH_STATE_CHANGED, OnStealthChanged)
     Events.SetRegistered(auto.warnDetection, "LootStealthOnLogin", EVENT_PLAYER_ACTIVATED, function() UpdateStealthWarning() end)
     UpdateStealthWarning()
-    Events.SetRegistered(auto.enabled, "LootUpdated", EVENT_LOOT_UPDATED, OnLootUpdated)
-    Events.SetRegistered(auto.enabled, "LootClosed", EVENT_LOOT_CLOSED, OnLootClosed)
+    Events.SetRegistered(isAutoLootOn, "LootUpdated", EVENT_LOOT_UPDATED, OnLootUpdated)
+    Events.SetRegistered(isAutoLootOn, "LootClosed", EVENT_LOOT_CLOSED, OnLootClosed)
     Events.Register("LootNewItem", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnNewItem,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
             REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT,
@@ -410,8 +470,12 @@ function Loot:BuildMenu(controls)
     local Menu = UA.Menu
     local bind = Menu.Binder("Loot")
     local autoLootOff = { disabledBy = "autoLoot" }
+    local filtersOff = { disabledBy = function()
+        local auto = GetSettings().autoLoot
+        return not (auto.enabled or auto.stealWhenConcealed)
+    end }
     local function PriceSlider(key, nameId)
-        return bind.Slider("priceFilter", key, nameId, SI_ULTRAASSISTANT_LOOT_PRICE_TOOLTIP, 0, 100000, 50, autoLootOff)
+        return bind.Slider("priceFilter", key, nameId, SI_ULTRAASSISTANT_LOOT_PRICE_TOOLTIP, 0, 100000, 50, filtersOff)
     end
     local list = {
         Menu.Header(SI_ULTRAASSISTANT_LOOT_HEADER_NOTIFY),
@@ -448,6 +512,10 @@ function Loot:BuildMenu(controls)
                 Loot.UpdateEventRegistrations()
             end,
         }),
+        bind.Checkbox("autoLoot", "stealWhenConcealed", SI_ULTRAASSISTANT_LOOT_AUTO_LOOT_STOLEN, SI_ULTRAASSISTANT_LOOT_STEAL_TOOLTIP,
+                { onChange = Loot.UpdateEventRegistrations }),
+        bind.Checkbox("autoLoot", "includePartialEye", SI_ULTRAASSISTANT_LOOT_PARTLY_OPEN, SI_ULTRAASSISTANT_LOOT_PARTLY_OPEN_TOOLTIP,
+                { disabledBy = function() return not GetSettings().autoLoot.stealWhenConcealed end }),
         bind.Checkbox("autoLoot", "warnDetection", SI_ULTRAASSISTANT_LOOT_WARN_DETECTION, SI_ULTRAASSISTANT_LOOT_WARN_DETECTION_TOOLTIP,
                 { onChange = Loot.UpdateEventRegistrations }),
         bind.Checkbox("autoLoot", "closeWindow", SI_ULTRAASSISTANT_LOOT_AUTO_LOOT_CLOSE, SI_ULTRAASSISTANT_LOOT_AUTO_LOOT_CLOSE_TOOLTIP, autoLootOff),
@@ -465,8 +533,8 @@ function Loot:BuildMenu(controls)
         PriceSlider("recipes", SI_ULTRAASSISTANT_LOOT_PRICE_RECIPES),
         PriceSlider("scribing", SI_ULTRAASSISTANT_LOOT_PRICE_SCRIBING),
         PriceSlider("furnishings", SI_ULTRAASSISTANT_LOOT_PRICE_FURNISHINGS),
-        bind.Checkbox("priceFilter", "keepUnknown", SI_ULTRAASSISTANT_LOOT_PRICE_KEEP_UNKNOWN, SI_ULTRAASSISTANT_LOOT_PRICE_KEEP_UNKNOWN_TOOLTIP, autoLootOff),
-        bind.Checkbox("priceFilter", "keepWithoutPrice", SI_ULTRAASSISTANT_LOOT_PRICE_KEEP_NO_PRICE, SI_ULTRAASSISTANT_LOOT_PRICE_KEEP_NO_PRICE_TOOLTIP, autoLootOff),
+        bind.Checkbox("priceFilter", "keepUnknown", SI_ULTRAASSISTANT_LOOT_PRICE_KEEP_UNKNOWN, SI_ULTRAASSISTANT_LOOT_PRICE_KEEP_UNKNOWN_TOOLTIP, filtersOff),
+        bind.Checkbox("priceFilter", "keepWithoutPrice", SI_ULTRAASSISTANT_LOOT_PRICE_KEEP_NO_PRICE, SI_ULTRAASSISTANT_LOOT_PRICE_KEEP_NO_PRICE_TOOLTIP, filtersOff),
     }
     for _, control in ipairs(rest) do list[#list + 1] = control end
     if Loot.Icons then Loot.Icons.AddMenuControls(list, bind) end

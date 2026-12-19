@@ -51,7 +51,7 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 - **Backpack warnings** when it is almost full.
 - **Icons** in the inventory, bank, house storage, guild bank and craft bag: unknown / known, uncollected set pieces, companion items.
 - **Auto loot with a price filter (Tamriel Trade Centre):** leaves recipes / furnishing plans, scribing scripts / grimoires and furnishings behind when TTC suggests less than your minimum price. Unknown ones and items without a price can always be taken. Legal quest items and currencies are always taken with Auto loot on.
-- **Theft is manual.** Auto loot skips stolen items and currencies. Check Auto Loot Stolen Items in ESO and any other add-ons if you want all theft to stay manual.
+- **Auto-steal while hidden** is on by default, independently of ordinary Auto loot. Interact while crouched and HIDDEN. The partly open eye is allowed by default. The same price and knowledge filters apply. Detection cancels the remaining thefts for that window. Native Auto Loot Stolen Items is turned off and stays off. Disable competing automatic theft in other add-ons.
 - **Detection warnings** above the reticle show when to wait, when someone might see you, and when you are detected. They use the player’s current stealth state. They cannot identify individual witnesses or guarantee that a Blade of Woe kill will go unnoticed.
 
 ### Crafting stations
