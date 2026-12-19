@@ -30,6 +30,8 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 - **Keys** (*Controls > Ultra Assistant*): mark / unmark junk, permanent junk, destroy the entire stack under the mouse in your backpack, open personal bank or open home storage (with a quality limit). Guild storage and equipped items are excluded.
 
 ### Stolen items & fence
+- **Junk limits for normal stolen gear** defaults to on. Newly acquired white or gray stolen equipment without sets or traits selected in the regular Junk grid can be destroyed before laundering. Stolen destruction limits take priority when enabled. Explicit Keep and the separate civilian clothes switch are preserved.
+- Use `/ua junkstatus 43542` to inspect a backpack item by ID without modifying it.
 - **Apply junk limits to stolen civilian clothes** is enabled by default. Newly acquired civilian pieces without armor protection, traits or sets that match the regular Junk armor grid use the stolen destruction limits when enabled, otherwise the regular destruction limits. This takes priority over Keep and Launder within the limits. Disable the option to use the usual armor action.
 - The same rules apply to manual theft while standing and automatic theft while hidden, including gains in existing stolen stacks. Destroy applies to the whole stack. The cheap stolen junk limit uses the total stack value.
 - **An action for each of 29 kinds** of stolen items: keep, launder, sell at the fence, or destroy. Wondrous Nowhere Keys are laundered by default and are never sold or destroyed.

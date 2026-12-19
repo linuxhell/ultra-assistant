@@ -62,7 +62,10 @@ local SLASH_ACTIONS = {
 }
 
 local function OnSlashCommand(text)
-    local action = SLASH_ACTIONS[zo_strlower(zo_strtrim(text))]
+    local command = zo_strlower(zo_strtrim(text))
+    local id = tonumber(command:match("^junkstatus%s+(%d+)$"))
+    if id and id > 0 then return UA.Junk.PrintStatus(id) end
+    local action = SLASH_ACTIONS[command]
     if action then action() else PrintHelp() end
 end
 

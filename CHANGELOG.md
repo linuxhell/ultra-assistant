@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.6
+- Check newly stolen normal gear against the Junk grid and destruction limits before laundering, including manual theft while standing. Turn this off under Stolen items & fence.
+- Inspect backpack item facts and the rule result with `/ua junkstatus ID`.
+
 ## 2.9.5
 - Stolen civilian clothing matching the Junk armor grid now uses the enabled stolen destruction limits or falls back to regular junk destruction limits. This takes priority over general armor actions such as Launder. Disable this under Stolen items & fence.
 - Protective armor, jewelry, sets, traited equipment and disguises are excluded from the clothing exception.

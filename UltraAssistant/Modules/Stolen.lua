@@ -21,6 +21,7 @@ local Stolen = UA:RegisterModule({
         enabled = true,
         actions = ActionDefaults(),
         useClothingRules = true,
+        useNormalGearRules = true,
         gear = { weapons = ItemKinds.NewGrid(), armor = ItemKinds.NewGrid(), jewelry = ItemKinds.NewGrid() },
         ornate = false,
         intricate = false,
@@ -214,6 +215,7 @@ function Stolen:BuildMenu(controls)
         Menu.Description(SI_ULTRAASSISTANT_STOLEN_DESCRIPTION),
         bind.Checkbox(nil, "enabled", SI_ULTRAASSISTANT_STOLEN_ENABLED, nil, { onChange = Stolen.UpdateEventRegistrations }),
         bind.Checkbox(nil, "useClothingRules", SI_ULTRAASSISTANT_STOLEN_CLOTHING, SI_ULTRAASSISTANT_STOLEN_CLOTHING_TOOLTIP, isOff),
+        bind.Checkbox(nil, "useNormalGearRules", SI_ULTRAASSISTANT_STOLEN_NORMAL_GEAR, SI_ULTRAASSISTANT_STOLEN_NORMAL_GEAR_TOOLTIP, isOff),
         Menu.Header(SI_ULTRAASSISTANT_STOLEN_HEADER_ACTIONS),
         Menu.Description(SI_ULTRAASSISTANT_STOLEN_ACTIONS_DESCRIPTION),
     }

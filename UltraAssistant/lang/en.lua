@@ -11,7 +11,7 @@ local strings = {
     SI_BINDING_NAME_ULTRAASSISTANT_OPEN_SETTINGS = "Open the settings",
 
     -- Slash command
-    SI_ULTRAASSISTANT_SLASH_HELP = "/ua - settings, /ua rules - window with banking rules, permanent junk and shopping list (/ua bank, /ua junk, /ua shop open its tabs), /ua bankstatus - bank diagnostics, /ua home - primary house, /ua help - this help",
+    SI_ULTRAASSISTANT_SLASH_HELP = "/ua - settings, /ua rules - window with banking rules, permanent junk and shopping list (/ua bank, /ua junk, /ua shop open its tabs), /ua bankstatus - bank diagnostics, /ua junkstatus ID - inspect a backpack item, /ua home - primary house, /ua help - this help",
     SI_ULTRAASSISTANT_SLASH_DEBUG_ON = "Debug messages on.",
     SI_ULTRAASSISTANT_SLASH_DEBUG_OFF = "Debug messages off.",
 
@@ -336,6 +336,10 @@ local strings = {
     SI_ULTRAASSISTANT_STOLEN_HEADER = "Stolen items",
     SI_ULTRAASSISTANT_STOLEN_DESCRIPTION = "Choose for every kind of stolen item whether it is kept, laundered, sold at the fence (marked as junk when you get it) or destroyed. Locked items, items protected by FCO ItemSaver, the junk exceptions and the quest protections (Junk section) are always respected.",
     SI_ULTRAASSISTANT_STOLEN_ENABLED = "Handle stolen items",
+    SI_ULTRAASSISTANT_JUNK_STATUS = "<<1>> <<2>> quality <<3>>, stack <<4>>g, stolen <<5>>, trait <<6>>, set <<7>>, rule <<8>>",
+    SI_ULTRAASSISTANT_JUNK_NOT_FOUND = "Item <<1>> not found in your backpack.",
+    SI_ULTRAASSISTANT_STOLEN_NORMAL_GEAR = "Junk limits for normal stolen gear",
+    SI_ULTRAASSISTANT_STOLEN_NORMAL_GEAR_TOOLTIP = "Destroy newly acquired stolen white or gray weapons, armor and jewelry selected by the Junk grid before laundering. Uses stolen destruction limits when enabled, otherwise regular limits. Excludes sets and traited gear. Civilian clothes have a separate switch.",
     SI_ULTRAASSISTANT_STOLEN_CLOTHING = "Apply junk limits to stolen civilian clothes",
     SI_ULTRAASSISTANT_STOLEN_CLOTHING_TOOLTIP = "Destroy stolen civilian clothes selected by the Junk armor grid before applying the usual armor action, including Keep or Launder. Uses the stolen junk limits if enabled, otherwise the regular junk limits. Excludes sets, traits, jewelry and protective armor.",
     SI_ULTRAASSISTANT_STOLEN_HEADER_ACTIONS = "What to do with each kind",

@@ -1066,6 +1066,7 @@ do
     junk.destroy.enabled, junk.destroy.maxValue, junk.destroy.maxQuality = true, 39, 5
     junk.rules.gear.armor.byQuality[1] = "noTrait"
     stolen.actions.armor = "launder"
+    stolen.useNormalGearRules = false -- isolate the civilian clothing switch
     stolen.destroy.enabled = false
     local function take(id, value, extra, isNew)
         local item = extra or {}
@@ -1097,6 +1098,48 @@ do
     check(not take(64010, 5), "use stolen limit when enabled")
     stolen.useClothingRules = false
     check(take(64010, 5), "clothing override can be disabled")
+    reset()
+end
+
+-- Manual theft of regular equipment with the shared account settings.
+do
+    reset()
+    T.stealth = STEALTH_STATE_NONE
+    local junk, stolen = UA.settings.Junk, UA.settings.Stolen
+    junk.destroy.enabled, junk.destroy.maxValue, junk.destroy.maxQuality = true, 39, 5
+    junk.rules.keepSets, junk.rules.keepResearchable, junk.rules.keepUncollectedSetPieces = false, false, false
+    local function take(value, extra, isNew)
+        local item = extra or {}
+        item.itemId, item.sellValue, item.stolen = 43542, value, true
+        item.link = "|H1:item:43542:2:5:0:0:0:0:0:0:0:0:0:0:0:16:3:0:0:1:10000:0|h|h"
+        item.itemType = item.itemType or ITEMTYPE_ARMOR
+        item.armorType = item.armorType or ARMORTYPE_LIGHT
+        newItem(1, item, isNew)
+        return T.bags[BAG_BACKPACK][1] ~= nil
+    end
+    for _, kind in ipairs({ "armor", "weapons", "jewelry" }) do
+        stolen.actions[kind] = "launder"
+        junk.rules.gear[kind].byQuality[1] = "noTrait"
+    end
+    check(not take(38), "standing: normal stolen armor below regular junk limit")
+    check(not take(39, { itemType = ITEMTYPE_WEAPON }, false), "normal weapon received without new flag")
+    check(not take(3, { equipType = EQUIP_TYPE_RING, armorType = ARMORTYPE_NONE }), "normal ring uses jewelry grid")
+    check(take(40) and take(15, { stack = 3 }), "over-limit equipment kept")
+    check(take(1, { set = true }) and take(1, { traitType = 99 }), "sets and traits never included")
+    check(take(1, { quality = 2 }) and take(1, { locked = true }) and take(1, { quest = true }), "quality and protections")
+    check(take(1, { itemType = ITEMTYPE_POTION }), "non-gear unaffected")
+    stolen.actions.armor = "keep"
+    check(take(1), "explicit keep wins")
+    stolen.actions.armor = "launder"
+    stolen.destroy.enabled, stolen.destroy.maxValue = true, 5
+    check(take(6) and not take(5), "stolen limits take precedence")
+    stolen.useNormalGearRules = false
+    check(take(1), "opt out of normal gear rules")
+    stolen.useNormalGearRules = true
+    SLASH_COMMANDS["/ua"]("junkstatus 43542")
+    check(T.ChatContains("rule destroy") and T.bags[BAG_BACKPACK][1], "diagnostics preview without destruction")
+    SLASH_COMMANDS["/ua"]("junkstatus 987654")
+    check(T.ChatContains("not found"), "diagnostics for absent item")
     reset()
 end
 

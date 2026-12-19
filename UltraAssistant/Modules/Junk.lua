@@ -93,6 +93,25 @@ function Junk.ShouldDestroyJunk(item, settings, stolenSettings)
     return destroy.enabled and item.sellValue <= destroy.maxValue and item.quality <= destroy.maxQuality
 end
 
+-- Check regular gear rules only for plain clothing or common gear headed
+-- for laundering. A separate stolen limit, when enabled, takes precedence.
+local function ShouldDestroyStolenGear(item, settings, stolen, action)
+    if not stolen.enabled or not item.gearType or item.isSet or item.hasTrait
+            or item.isUncollectedSetPiece or Junk.IsGearKept(item, settings.rules) then return false end
+    if item.isCivilianClothing then
+        if not stolen.useClothingRules then return false end
+    elseif not stolen.useNormalGearRules or action ~= UA.Stolen.ACTION_LAUNDER
+            or item.quality > ITEM_DISPLAY_QUALITY_NORMAL or not item.canMarkGear then
+        return false
+    end
+    local limits = stolen.destroy.enabled and stolen.destroy or settings.destroy
+    if not limits.enabled or item.sellValue > limits.maxValue or item.quality > limits.maxQuality then return false end
+    local grid = settings.rules.gear[GEAR_KIND[item.gearType]]
+    -- The grid starts at white. Gray gear still uses its actual quality for the limit.
+    return ItemKinds.MatchesGrid(item, grid,
+            item.quality == ITEM_DISPLAY_QUALITY_TRASH and ITEM_DISPLAY_QUALITY_NORMAL or item.quality)
+end
+
 function Junk.Evaluate(item, settings, stolenSettings)
     if item.kind == nil or item.isCrown then return nil end -- items that are never touched (Wabbajack, Crown Store items)
     if ItemKinds.LAUNDER_ONLY[item.kind] then return nil end -- e.g. Wondrous Nowhere Keys: at most laundered
@@ -113,22 +132,10 @@ function Junk.Evaluate(item, settings, stolenSettings)
     if not settings.rules.enabled then return nil end
     if ItemKinds.IsQuestProtected(item, settings.questProtection) then return nil end
 
-    -- Civilian clothing is reported as armor. Only apply this exception to
-    -- pieces selected by the regular armor grid, before the generic fence action.
-    if item.isStolen and item.isCivilianClothing and stolenSettings.enabled and stolenSettings.useClothingRules
-            and not item.isSet and not item.hasTrait and not Junk.IsGearKept(item, settings.rules)
-            -- The armor grid starts at white. Gray clothes use its first row only for selection.
-            and ItemKinds.MatchesGrid(item, settings.rules.gear.armor,
-                    item.quality == ITEM_DISPLAY_QUALITY_TRASH and ITEM_DISPLAY_QUALITY_NORMAL or item.quality) then
-        local limits = stolenSettings.destroy.enabled and stolenSettings.destroy or settings.destroy
-        if limits.enabled and item.sellValue <= limits.maxValue and item.quality <= limits.maxQuality then
-            return Junk.ACTION_DESTROY
-        end
-    end
-
     local destroy
     if item.isStolen then
         local action = UA.Stolen.GetAction(item, stolenSettings, settings.rules)
+        if ShouldDestroyStolenGear(item, settings, stolenSettings, action) then return Junk.ACTION_DESTROY end
         if action == UA.Stolen.ACTION_DESTROY then return Junk.ACTION_DESTROY end
         if action ~= UA.Stolen.ACTION_SELL then return nil end
         destroy = stolenSettings.destroy
@@ -190,15 +197,36 @@ function Junk.GetItemFacts(bagId, slotIndex)
         isFromExcludedSource = Junk.IsItemFromExcludedSource(),
         treasureTypes = itemType == ITEMTYPE_TREASURE and ItemKinds.GetTreasureTypes(itemLink) or nil,
     }
+    if item.isStolen and item.gearType then
+        item.canMarkGear = CanItemBeMarkedAsJunk(bagId, slotIndex)
+    end
     if item.isStolen and item.gearType == "armor" then
         item.isCivilianClothing = ItemKinds.IsCivilianClothing(itemType, GetItemLinkArmorType(itemLink),
-                GetItemLinkEquipType(itemLink)) and CanItemBeMarkedAsJunk(bagId, slotIndex)
+                GetItemLinkEquipType(itemLink)) and item.canMarkGear
     end
     item.kind = ItemKinds.GetKind(item)
     return item, itemLink
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- Inspect the actual backpack copy without changing its state.
+function Junk.PrintStatus(itemId)
+    local found = false
+    Utils.ForEachSlot(BAG_BACKPACK, function(slot)
+        if GetItemId(BAG_BACKPACK, slot) ~= itemId then return end
+        found = true
+        local item, link = Junk.GetItemFacts(BAG_BACKPACK, slot)
+        local action = Junk.Evaluate(item, GetSettings(), UA.settings.Stolen)
+        if not action and item.isStolen and UA.Stolen.GetAction(item, UA.settings.Stolen, GetSettings().rules) == "launder" then
+            action = "launder"
+        end
+        if action == Junk.ACTION_DESTROY and UA.FCOIS.IsDestroyLocked(BAG_BACKPACK, slot) then action = "protected" end
+        Utils.PrintAlways(SI_ULTRAASSISTANT_JUNK_STATUS, link, item.kind or "unknown", item.quality, item.sellValue,
+                tostring(item.isStolen), tostring(item.hasTrait), tostring(item.isSet), action or "keep")
+    end)
+    if not found then Utils.PrintAlways(SI_ULTRAASSISTANT_JUNK_NOT_FOUND, itemId) end
+end
+
 -- Actions
 
 local function MarkAsJunk(bagId, slotIndex, itemLink)
