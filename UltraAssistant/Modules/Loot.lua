@@ -16,7 +16,7 @@ local Loot = UA:RegisterModule({
                       keepForOtherCharacters = true },
         other = { bindUncollected = false, filletFish = false, combineFragments = false },
         space = { warning = true, threshold = 10 },
-        autoLoot = { enabled = false, stealWhenConcealed = true, includePartialEye = true, warnDetection = true,
+        autoLoot = { enabled = false, stealWhenConcealed = true, includePartialEye = true, skipStolenClothes = true, warnDetection = true,
                      closeWindow = true, showLeftBehind = true, gameAutoLootTurnedOff = false },
         priceFilter = { recipes = 0, scribing = 0, furnishings = 0, keepUnknown = true, keepWithoutPrice = true },
         icons = { enabled = true, unknown = true, known = false, setCollection = true, companion = true, size = 24, offsetX = 0 },
@@ -79,10 +79,22 @@ end
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Auto loot rule (no game calls in here)
 
--- entry: itemType, isQuest, isStolen, isKnown (true/false/nil), price (nil = no price data)
+-- Jewelry also has ARMORTYPE_NONE. Only match wearable clothing slots.
+local clothingSlots = {
+    [EQUIP_TYPE_HAND] = true, [EQUIP_TYPE_FEET] = true, [EQUIP_TYPE_CHEST] = true,
+    [EQUIP_TYPE_HEAD] = true, [EQUIP_TYPE_LEGS] = true, [EQUIP_TYPE_SHOULDERS] = true,
+    [EQUIP_TYPE_WAIST] = true, [EQUIP_TYPE_COSTUME] = true,
+}
+
+-- entry: itemType, armorType, equipType, isQuest, isStolen, isKnown (true/false/nil), price (nil = no price data)
 function Loot.ShouldTake(entry, settings, hidden)
     if entry.isStolen and not (settings.autoLoot.stealWhenConcealed and hidden) then return false end
     if entry.isQuest then return true end
+    if entry.isStolen and settings.autoLoot.skipStolenClothes then
+        if entry.itemType == ITEMTYPE_DISGUISE or entry.itemType == ITEMTYPE_COSTUME then return false end
+        if entry.itemType == ITEMTYPE_ARMOR and entry.armorType == ARMORTYPE_NONE
+                and clothingSlots[entry.equipType] then return false end
+    end
 
     local category = CATEGORY_BY_ITEM_TYPE[entry.itemType]
     local minimumPrice = category and settings.priceFilter[category] or 0
@@ -151,7 +163,7 @@ local function TakeNext()
     if not pending or not CanSteal(auto) then return CancelTheft() end
     local item = table.remove(pending, 1)
     -- Arm before looting so a synchronous close or detection cancels the timer.
-    if #pending > 0 then Events.CallLater("HiddenLoot", 80, TakeNext) else pending = nil end
+    if #pending > 0 then Events.CallLater("HiddenLoot", 25, TakeNext) else pending = nil end
     if item.currency then
         local amount, stolen = GetLootCurrency(item.currency)
         if stolen > 0 and (auto.enabled or amount == 0) then LootCurrency(item.currency) end
@@ -210,6 +222,10 @@ local function OnLootUpdated()
                 isKnown = isKnown,
                 price = CATEGORY_BY_ITEM_TYPE[itemType] and UA.TTC.GetPrice(itemLink),
             }
+            if isStolen and itemType == ITEMTYPE_ARMOR then
+                entry.armorType = GetItemLinkArmorType(itemLink)
+                entry.equipType = GetItemLinkEquipType(itemLink)
+            end
             if Loot.ShouldTake(entry, settings, candidates ~= nil) then
                 if isStolen then
                     candidates[#candidates + 1] = { id = lootId, link = itemLink }
@@ -224,7 +240,7 @@ local function OnLootUpdated()
 
     if candidates and #candidates > 0 then
         pending = candidates
-        Events.CallLater("HiddenLoot", 200, TakeNext)
+        Events.CallLater("HiddenLoot", 60, TakeNext)
     end
     for _, id in ipairs(toTake) do LootItemById(id) end
 
@@ -516,6 +532,8 @@ function Loot:BuildMenu(controls)
                 { onChange = Loot.UpdateEventRegistrations }),
         bind.Checkbox("autoLoot", "includePartialEye", SI_ULTRAASSISTANT_LOOT_PARTLY_OPEN, SI_ULTRAASSISTANT_LOOT_PARTLY_OPEN_TOOLTIP,
                 { disabledBy = function() return not GetSettings().autoLoot.stealWhenConcealed end }),
+        bind.Checkbox("autoLoot", "skipStolenClothes", SI_ULTRAASSISTANT_LOOT_SKIP_CLOTHES, SI_ULTRAASSISTANT_LOOT_SKIP_CLOTHES_TOOLTIP,
+                { disabledBy = function() return not GetSettings().autoLoot.stealWhenConcealed end, onChange = CancelTheft }),
         bind.Checkbox("autoLoot", "warnDetection", SI_ULTRAASSISTANT_LOOT_WARN_DETECTION, SI_ULTRAASSISTANT_LOOT_WARN_DETECTION_TOOLTIP,
                 { onChange = Loot.UpdateEventRegistrations }),
         bind.Checkbox("autoLoot", "closeWindow", SI_ULTRAASSISTANT_LOOT_AUTO_LOOT_CLOSE, SI_ULTRAASSISTANT_LOOT_AUTO_LOOT_CLOSE_TOOLTIP, autoLootOff),

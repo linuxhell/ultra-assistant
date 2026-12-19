@@ -18,6 +18,9 @@ local function const(name) _G[name] = nextConstant; nextConstant = nextConstant 
 for _, name in ipairs({
     "ITEMTYPE_NONE", "ITEMTYPE_TRASH", "ITEMTYPE_TREASURE", "ITEMTYPE_WEAPON", "ITEMTYPE_ARMOR", "ITEMTYPE_RECIPE",
     "ITEMTYPE_RACIAL_STYLE_MOTIF", "ITEMTYPE_CRAFTED_ABILITY_SCRIPT", "ITEMTYPE_CRAFTED_ABILITY", "ITEMTYPE_FURNISHING",
+    "ITEMTYPE_DISGUISE", "ITEMTYPE_COSTUME", "ARMORTYPE_NONE", "ARMORTYPE_LIGHT",
+    "EQUIP_TYPE_HAND", "EQUIP_TYPE_FEET", "EQUIP_TYPE_HEAD", "EQUIP_TYPE_LEGS",
+    "EQUIP_TYPE_SHOULDERS", "EQUIP_TYPE_WAIST", "EQUIP_TYPE_COSTUME",
     "ITEMTYPE_POTION", "EQUIP_TYPE_NECK", "EQUIP_TYPE_RING", "EQUIP_TYPE_CHEST",
     "ITEM_TRAIT_INFORMATION_NONE", "ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED", "ITEM_TRAIT_INFORMATION_ORNATE",
     "GAMEPLAY_ACTOR_CATEGORY_PLAYER", "GAMEPLAY_ACTOR_CATEGORY_COMPANION",
@@ -374,6 +377,7 @@ function GetFenceSellTransactionInfo() return T.fenceSells.total, T.fenceSells.u
 function GetItemLinkItemId(link) return linkItem(link).itemId or 0 end
 function GetItemLinkItemType(link) return linkItem(link).itemType or ITEMTYPE_NONE, linkItem(link).specializedType or 0 end
 function GetItemLinkDisplayQuality(link) return linkItem(link).quality end
+function GetItemLinkArmorType(link) return linkItem(link).armorType or ARMORTYPE_NONE end
 function GetItemLinkEquipType(link) return linkItem(link).equipType or EQUIP_TYPE_CHEST end
 function GetItemLinkSetInfo(link) return linkItem(link).set or false end
 function IsItemLinkCrafted(link) return linkItem(link).crafted or false end

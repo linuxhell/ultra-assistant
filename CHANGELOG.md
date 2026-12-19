@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.1
+- Automatic theft now waits 60 ms before the first request and 25 ms between requests, down from 200 and 80 ms. Concealment is checked before each request.
+- Skip stolen clothing and disguises by default, including civilian fingerless gloves. Quest items, protective armor and jewelry keep their usual rules. Change this under Loot.
+
 ## 2.9.0
 - Filtered automatic theft defaults to on while crouched and HIDDEN, including the partly open eye. Turn off Allow the partly open eye to require a closed eye.
 - Ultra Assistant checks again after 200 ms and between thefts. Losing concealment or closing the loot window cancels pending thefts. Other add-ons and delayed detection can still expose you.

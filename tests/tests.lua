@@ -601,6 +601,29 @@ do
     LootItemById = function(id) original(id) T.stealth = STEALTH_STATE_DETECTED end
     check(open(STEALTH_STATE_HIDDEN) == 1, "stop if spotted partway through looting")
     LootItemById = original
+    local previousLoot = T.loot
+    T.loot = { items = {}, currency = {} }
+    local function addGear(id, kind, slot, armor, quest)
+        local link = "gear" .. id
+        T.Item({ link = link, itemType = kind, equipType = slot, armorType = armor })
+        table.insert(T.loot.items, { lootId = id, link = link, stolen = true, quest = quest })
+    end
+    addGear(1, ITEMTYPE_ARMOR, EQUIP_TYPE_HAND, ARMORTYPE_NONE)
+    addGear(2, ITEMTYPE_ARMOR, EQUIP_TYPE_CHEST, ARMORTYPE_NONE)
+    addGear(3, ITEMTYPE_DISGUISE)
+    addGear(4, ITEMTYPE_COSTUME)
+    addGear(5, ITEMTYPE_ARMOR, EQUIP_TYPE_HAND, ARMORTYPE_LIGHT)
+    addGear(6, ITEMTYPE_ARMOR, EQUIP_TYPE_NECK, ARMORTYPE_NONE)
+    addGear(7, ITEMTYPE_ARMOR, EQUIP_TYPE_RING, ARMORTYPE_NONE)
+    addGear(8, ITEMTYPE_DISGUISE, nil, nil, true)
+    check(open(STEALTH_STATE_HIDDEN_ALMOST_DETECTED) == 4, "skip civilian gloves, clothing and disguises")
+    for i, call in ipairs(T.CallsOf("LootItemById")) do
+        check(call[1] == i + 4, "keep armor, jewelry and quest disguises")
+    end
+    auto.skipStolenClothes = false
+    check(open(STEALTH_STATE_HIDDEN) == 8, "clothing filter can be disabled")
+    auto.skipStolenClothes = true
+    T.loot = previousLoot
     auto.enabled = true
     T.loot.currency[CURT_MONEY] = { 10, 10 }
     local items, coins = open(STEALTH_STATE_DETECTED)
