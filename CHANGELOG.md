@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.8.8
+- Auto-steal is now on by default, including after updating. Open a container while crouched and HIDDEN to take stolen items according to your loot filters. The partly open eye is allowed by default and can be disabled under Loot.
+- Detection warnings appear above the reticle. They report the current stealth state and cannot predict the outcome of an attack.
+- Ultra Assistant switches off the game's Auto Loot Stolen Items setting while managing theft. Use only one auto-steal add-on at a time.
+
 ## 2.8.7
 - Right-click menu: *Keep this food's buff up* / *Stop keeping this buff up* is now the first entry of the Ultra
   Assistant submenu, so it stays visible when the menu opens near the bottom of the screen.

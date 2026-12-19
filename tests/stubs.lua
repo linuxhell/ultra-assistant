@@ -163,6 +163,9 @@ for _, name in ipairs({
     "ITEM_USE_TYPE_COMBINATION",
     "LINK_STYLE_BRACKETS",
     "LINK_STYLE_DEFAULT",
+    "EVENT_STEALTH_STATE_CHANGED", "CT_LABEL", "CENTER", "STEALTH_STATE_STEALTH_ALMOST_DETECTED",
+    "LOOT_SETTING_AUTO_LOOT_STOLEN", "STEALTH_STATE_HIDDEN", "STEALTH_STATE_HIDDEN_ALMOST_DETECTED",
+    "STEALTH_STATE_HIDING", "STEALTH_STATE_DETECTED", "STEALTH_STATE_NONE", "STEALTH_STATE_STEALTH",
     "LOOT_SETTING_AUTO_LOOT",
     "LOOT_TYPE_ITEM",
     "LOOT_TYPE_QUEST_ITEM",
@@ -457,8 +460,15 @@ function GetLootCurrency(currencyType) local c = T.loot.currency[currencyType] o
 function LootCurrency(currencyType) record("LootCurrency", currencyType) end
 function LootItemById(lootId) record("LootItemById", lootId) end
 function EndLooting() record("EndLooting") end
-function GetSetting_Bool() return T.gameAutoLoot end
-function SetSetting(_, _, value) record("SetSetting", value); T.gameAutoLoot = value == "true" end
+function GetUnitStealthState(unit) assert(unit == "player"); return T.stealth or STEALTH_STATE_NONE end
+function GetSetting_Bool(_, key)
+    if key == LOOT_SETTING_AUTO_LOOT_STOLEN then return T.gameAutoSteal end
+    return T.gameAutoLoot
+end
+function SetSetting(_, key, value)
+    record("SetSetting", value)
+    if key == LOOT_SETTING_AUTO_LOOT_STOLEN then T.gameAutoSteal = value == "1" else T.gameAutoLoot = value == "true" end
+end
 
 -- TTC (optional add-on)
 T.prices = {}
@@ -614,7 +624,15 @@ function T.NewTexture()
     function t:SetHidden(hidden) self.hidden = hidden end
     return t
 end
-WINDOW_MANAGER = { CreateControl = function() return T.NewTexture() end }
+ZO_ReticleContainer = {}
+WINDOW_MANAGER = { CreateControl = function(_, _, parent, kind)
+    if kind ~= CT_LABEL then return T.NewTexture() end
+    assert(parent == ZO_ReticleContainer)
+    T.warning = T.Control()
+    function T.warning:SetFont() end
+    function T.warning:SetAnchor() end
+    return T.warning
+end }
 
 -- more item information --------------------------------------------------------------------------------------------------
 function GetItemFunctionalQuality(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.quality or 0 end

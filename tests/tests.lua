@@ -539,7 +539,78 @@ do
     T.Fire(EVENT_LOOT_CLOSED)
     autoLootControl.setFunc(false)
     check(T.gameAutoLoot == true, "game auto loot turned on again")
-    check(T.HandlerCount(EVENT_LOOT_UPDATED) == 0, "loot events off")
+    check(T.HandlerCount(EVENT_LOOT_UPDATED) == 1, "hidden theft independent of regular auto loot")
+    local auto = UA.settings.Loot.autoLoot
+    local function open(state)
+        T.Fire(EVENT_LOOT_CLOSED)
+        T.stealth, T.calls = state, {}
+        T.Fire(EVENT_LOOT_UPDATED)
+        T.Fire(EVENT_LOOT_UPDATED)
+        return #T.CallsOf("LootItemById"), #T.CallsOf("LootCurrency")
+    end
+    T.loot.items = {
+        { lootId = 10, link = "cheapRecipe", stolen = true },
+        { lootId = 11, link = "goodRecipe", stolen = true },
+        { lootId = 12, link = "unknownRecipe", stolen = true },
+        { lootId = 13, link = "potion" },
+        { lootId = 14, link = "potion", stolen = true, quest = true },
+    }
+    T.loot.currency = { [CURT_MONEY] = { 0, 50 } }
+    for _, state in ipairs({ STEALTH_STATE_NONE, STEALTH_STATE_HIDING, STEALTH_STATE_DETECTED,
+                              STEALTH_STATE_STEALTH, STEALTH_STATE_STEALTH_ALMOST_DETECTED }) do
+        local items, coins = open(state)
+        check(items == 0 and coins == 0, "no theft when not crouched and hidden: " .. state)
+    end
+    for _, state in ipairs({ STEALTH_STATE_HIDDEN, STEALTH_STATE_HIDDEN_ALMOST_DETECTED }) do
+        local items, coins = open(state)
+        local calls = T.CallsOf("LootItemById")
+        check(items == 3 and calls[1][1] == 11 and calls[2][1] == 12 and calls[3][1] == 14 and coins == 1,
+              "hidden theft uses TTC and quest rules, leaves ordinary items, handles each window once")
+    end
+    UA.settings.Loot.priceFilter.keepUnknown = false
+    T.prices.goodRecipe = nil
+    UA.settings.Loot.priceFilter.keepWithoutPrice = false
+    check(open(STEALTH_STATE_HIDDEN) == 1, "respect both filter overrides for stolen loot")
+    T.prices.goodRecipe = 5000
+    UA.settings.Loot.priceFilter.keepUnknown = true
+    UA.settings.Loot.priceFilter.keepWithoutPrice = true
+    auto.allowPartlyOpen = false
+    check(open(STEALTH_STATE_HIDDEN_ALMOST_DETECTED) == 0, "strict eye blocks partial detection")
+    auto.allowPartlyOpen = true
+    local original = LootItemById
+    LootItemById = function(id) original(id) T.stealth = STEALTH_STATE_DETECTED end
+    check(open(STEALTH_STATE_HIDDEN) == 1, "stop if spotted partway through looting")
+    LootItemById = original
+    auto.enabled = true
+    T.loot.currency[CURT_MONEY] = { 10, 10 }
+    local items, coins = open(STEALTH_STATE_DETECTED)
+    check(items == 1 and T.CallsOf("LootItemById")[1][1] == 13 and coins == 0, "detected: normal loot only, no mixed gold")
+    auto.enabled = false
+    T.gameAutoSteal = true
+    UA.Loot.UpdateEventRegistrations()
+    check(not T.gameAutoSteal and T.gameAutoLoot, "native theft disabled independently")
+    auto.stealHidden = false
+    UA.Loot.UpdateEventRegistrations()
+    check(T.gameAutoSteal and T.HandlerCount(EVENT_LOOT_UPDATED) == 0, "native theft restored on opt-out")
+    check(open(STEALTH_STATE_HIDDEN) == 0, "no theft after opt-out")
+    T.gameAutoSteal = false
+    T.Fire(EVENT_STEALTH_STATE_CHANGED, "player", STEALTH_STATE_HIDDEN_ALMOST_DETECTED)
+    check(not T.warning.hidden and T.warning.text:find("WITNESS"), "partly open eye warns even without an NPC target")
+    T.Fire(EVENT_STEALTH_STATE_CHANGED, "player", STEALTH_STATE_DETECTED)
+    check(T.warning.text:find("DETECTED"), "detected warning")
+    T.Fire(EVENT_STEALTH_STATE_CHANGED, "reticleover", STEALTH_STATE_NONE)
+    check(not T.warning.hidden, "another unit's state cannot dismiss the warning")
+    T.Fire(EVENT_STEALTH_STATE_CHANGED, "player", STEALTH_STATE_HIDDEN)
+    check(T.warning.hidden, "full concealment clears warning")
+    T.Fire(EVENT_STEALTH_STATE_CHANGED, "player", STEALTH_STATE_HIDING)
+    check(not T.warning.hidden and T.warning.text:find("WAIT"), "warn until fully hidden")
+    auto.warnDetection = false
+    UA.Loot.UpdateEventRegistrations()
+    check(T.warning.hidden and T.HandlerCount(EVENT_STEALTH_STATE_CHANGED) == 0, "warning can be disabled independently")
+    T.stealth = STEALTH_STATE_NONE
+    reset()
+    UA.Loot.UpdateEventRegistrations()
+
 
     -- notifications
     reset()
