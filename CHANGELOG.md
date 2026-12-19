@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.9
+- Removed automatic theft and its settings. Auto loot leaves stolen items, quest items marked as stolen and currency containing stolen funds for manual collection, even when hidden.
+- Detection warnings remain available. Ultra Assistant no longer changes the game's Auto Loot Stolen Items setting.
+
 ## 2.8.8
 - Auto-steal is now on by default, including after updating. Open a container while crouched and HIDDEN to take stolen items according to your loot filters. The partly open eye is allowed by default and can be disabled under Loot.
 - Detection warnings appear above the reticle. They report the current stealth state and cannot predict the outcome of an attack.
