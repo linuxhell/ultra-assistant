@@ -113,6 +113,19 @@ function Junk.Evaluate(item, settings, stolenSettings)
     if not settings.rules.enabled then return nil end
     if ItemKinds.IsQuestProtected(item, settings.questProtection) then return nil end
 
+    -- Civilian clothing is reported as armor. Only apply this exception to
+    -- pieces selected by the regular armor grid, before the generic fence action.
+    if item.isStolen and item.isCivilianClothing and stolenSettings.enabled and stolenSettings.useClothingRules
+            and not item.isSet and not item.hasTrait and not Junk.IsGearKept(item, settings.rules)
+            -- The armor grid starts at white. Gray clothes use its first row only for selection.
+            and ItemKinds.MatchesGrid(item, settings.rules.gear.armor,
+                    item.quality == ITEM_DISPLAY_QUALITY_TRASH and ITEM_DISPLAY_QUALITY_NORMAL or item.quality) then
+        local limits = stolenSettings.destroy.enabled and stolenSettings.destroy or settings.destroy
+        if limits.enabled and item.sellValue <= limits.maxValue and item.quality <= limits.maxQuality then
+            return Junk.ACTION_DESTROY
+        end
+    end
+
     local destroy
     if item.isStolen then
         local action = UA.Stolen.GetAction(item, stolenSettings, settings.rules)
@@ -177,6 +190,10 @@ function Junk.GetItemFacts(bagId, slotIndex)
         isFromExcludedSource = Junk.IsItemFromExcludedSource(),
         treasureTypes = itemType == ITEMTYPE_TREASURE and ItemKinds.GetTreasureTypes(itemLink) or nil,
     }
+    if item.isStolen and item.gearType == "armor" then
+        item.isCivilianClothing = ItemKinds.IsCivilianClothing(itemType, GetItemLinkArmorType(itemLink),
+                GetItemLinkEquipType(itemLink)) and CanItemBeMarkedAsJunk(bagId, slotIndex)
+    end
     item.kind = ItemKinds.GetKind(item)
     return item, itemLink
 end

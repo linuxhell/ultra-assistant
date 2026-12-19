@@ -79,21 +79,13 @@ end
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Auto loot rule (no game calls in here)
 
--- Jewelry also has ARMORTYPE_NONE. Only match wearable clothing slots.
-local clothingSlots = {
-    [EQUIP_TYPE_HAND] = true, [EQUIP_TYPE_FEET] = true, [EQUIP_TYPE_CHEST] = true,
-    [EQUIP_TYPE_HEAD] = true, [EQUIP_TYPE_LEGS] = true, [EQUIP_TYPE_SHOULDERS] = true,
-    [EQUIP_TYPE_WAIST] = true, [EQUIP_TYPE_COSTUME] = true,
-}
-
 -- entry: itemType, armorType, equipType, isQuest, isStolen, isKnown (true/false/nil), price (nil = no price data)
 function Loot.ShouldTake(entry, settings, hidden)
     if entry.isStolen and not (settings.autoLoot.stealWhenConcealed and hidden) then return false end
     if entry.isQuest then return true end
     if entry.isStolen and settings.autoLoot.skipStolenClothes then
         if entry.itemType == ITEMTYPE_DISGUISE or entry.itemType == ITEMTYPE_COSTUME then return false end
-        if entry.itemType == ITEMTYPE_ARMOR and entry.armorType == ARMORTYPE_NONE
-                and clothingSlots[entry.equipType] then return false end
+        if UA.ItemKinds.IsCivilianClothing(entry.itemType, entry.armorType, entry.equipType) then return false end
     end
 
     local category = CATEGORY_BY_ITEM_TYPE[entry.itemType]

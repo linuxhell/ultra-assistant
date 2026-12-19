@@ -38,6 +38,17 @@ ItemKinds.ORDER = {
 }
 ItemKinds.GEAR = { weapons = true, armor = true, jewelry = true }
 
+-- Jewelry also has ARMORTYPE_NONE. Only match wearable clothing slots.
+local clothingSlots = {
+    [EQUIP_TYPE_HAND] = true, [EQUIP_TYPE_FEET] = true, [EQUIP_TYPE_CHEST] = true,
+    [EQUIP_TYPE_HEAD] = true, [EQUIP_TYPE_LEGS] = true, [EQUIP_TYPE_SHOULDERS] = true,
+    [EQUIP_TYPE_WAIST] = true, [EQUIP_TYPE_COSTUME] = true,
+}
+
+function ItemKinds.IsCivilianClothing(itemType, armorType, equipType)
+    return itemType == ITEMTYPE_ARMOR and armorType == ARMORTYPE_NONE and clothingSlots[equipType] == true
+end
+
 local KIND_BY_ITEM_TYPE = {}
 -- constants that do not exist in this game version are simply skipped
 local function Map(kind, ...)
@@ -160,8 +171,8 @@ function ItemKinds.NewGrid()
 end
 
 -- item: quality, hasTrait, sellValue; grid: { byQuality, maxValue }
-function ItemKinds.MatchesGrid(item, grid)
-    local choice = grid.byQuality[item.quality] or ItemKinds.GRID_KEEP
+function ItemKinds.MatchesGrid(item, grid, gridQuality)
+    local choice = grid.byQuality[gridQuality or item.quality] or ItemKinds.GRID_KEEP
     local matches = choice == ItemKinds.GRID_ALWAYS
             or (choice == ItemKinds.GRID_NO_TRAIT and not item.hasTrait)
             or (choice == ItemKinds.GRID_WITH_TRAIT and item.hasTrait)

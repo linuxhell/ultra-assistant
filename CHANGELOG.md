@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.5
+- Stolen civilian clothing matching the Junk armor grid now uses the enabled stolen destruction limits or falls back to regular junk destruction limits. This takes priority over general armor actions such as Launder. Disable this under Stolen items & fence.
+- Protective armor, jewelry, sets, traited equipment and disguises are excluded from the clothing exception.
+
 ## 2.9.4
 - Apply stolen-item rules to items added to existing stolen stacks, including manual theft while standing. Automatic theft still requires concealment.
 - Destroy applies to the entire stack. Cheap stolen junk uses the total stack value and configured quality limit.

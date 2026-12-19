@@ -1058,6 +1058,48 @@ do
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
+-- Stolen civilian clothing with the reported Junk and Stolen settings.
+do
+    reset()
+    T.stealth = STEALTH_STATE_NONE
+    local junk, stolen = UA.settings.Junk, UA.settings.Stolen
+    junk.destroy.enabled, junk.destroy.maxValue, junk.destroy.maxQuality = true, 39, 5
+    junk.rules.gear.armor.byQuality[1] = "noTrait"
+    stolen.actions.armor = "launder"
+    stolen.destroy.enabled = false
+    local function take(id, value, extra, isNew)
+        local item = extra or {}
+        item.itemId, item.sellValue, item.stolen = id, value, true
+        item.link = "|H1:item:" .. id .. ":1:1:0:0:0:0:0:0:0:0:0:0:0:16:1:0:0:1:10000:0|h|h"
+        item.itemType = item.itemType or ITEMTYPE_ARMOR
+        item.armorType = item.armorType or ARMORTYPE_NONE
+        item.equipType = item.equipType or EQUIP_TYPE_HAND
+        newItem(1, item, isNew)
+        return T.bags[BAG_BACKPACK][1] ~= nil
+    end
+    check(not take(64036, 38), "standing: civilian clothing below normal junk limit")
+    check(not take(64010, 39, { equipType = EQUIP_TYPE_CHEST }, false), "standing: civilian clothing at inclusive limit")
+    check(not take(64010, 3, { quality = ITEM_DISPLAY_QUALITY_TRASH }), "gray clothing uses white selection")
+    junk.rules.gear.armor.byQuality[1] = "keep"
+    check(take(64036, 2), "respect regular armor grid")
+    junk.rules.gear.armor.byQuality[1] = "noTrait"
+    junk.destroy.enabled = false
+    check(take(64036, 2), "both destruction switches off")
+    junk.destroy.enabled = true
+    check(take(64010, 40), "above limit remains available to launder")
+    check(take(64036, 2, { armorType = ARMORTYPE_LIGHT }), "protective armor follows stolen actions")
+    check(take(64036, 2, { equipType = EQUIP_TYPE_RING }), "jewelry is not clothing")
+    check(take(64036, 2, { itemType = ITEMTYPE_DISGUISE }), "no disguise override")
+    check(take(64036, 2, { locked = true }) and take(64010, 2, { quest = true }), "protected clothing stays")
+    check(take(64010, 2, { set = true }) and take(64010, 2, { traitType = 99 }), "sets and traits excluded")
+    stolen.destroy.enabled, stolen.destroy.maxValue = true, 5
+    check(take(64010, 6), "stricter stolen limit wins")
+    check(not take(64010, 5), "use stolen limit when enabled")
+    stolen.useClothingRules = false
+    check(take(64010, 5), "clothing override can be disabled")
+    reset()
+end
+
 -- Manual theft can grow an existing stack without the new-item flag.
 do
     reset()
