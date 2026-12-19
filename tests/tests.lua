@@ -747,7 +747,36 @@ do
     check(entry("Keep this food's buff up") == nil, "no food entry in the bank (cannot be eaten there)")
     T.contextMenu = nil
     T.contextMenuCallback({ bagId = BAG_WORN, slotIndex = 3 })
-    check(T.contextMenu == nil, "no entry for equipped items")
+    check(T.contextMenu == nil, "no entry for empty equipment slot")
+    local function shirt(id)
+        return { itemId = id, itemType = ITEMTYPE_ARMOR, equipType = EQUIP_TYPE_CHEST, armorType = ARMORTYPE_NONE }
+    end
+    local worn = T.Put(BAG_WORN, 3, shirt(777))
+    local locked = T.Put(BAG_BACKPACK, 9, shirt(777))
+    locked.locked = true
+    T.contextMenuCallback({ bagId = BAG_WORN, slotIndex = 3 })
+    check(labels() == "Add to permanent junk", "starter clothing has only the permanent junk action")
+    local add = T.contextMenu.entries[1].callback
+    T.Put(BAG_WORN, 3, shirt(778))
+    add()
+    check(not UA.settings.Junk.permanent.items[778], "stale menu cannot add replacement gear")
+    T.Put(BAG_WORN, 3, worn)
+    add()
+    check(UA.Junk.IsPermanentJunk(BAG_WORN, 3) and not worn.junk and not locked.junk, "worn and locked pieces untouched")
+    T.bags[BAG_WORN][3] = nil
+    newItem(10, worn, false)
+    check(worn.junk, "starter shirt marked after unequip without new flag")
+    newItem(11, shirt(778), false)
+    check(not T.bags[BAG_BACKPACK][11].junk, "other shirt stays untouched")
+    UA.settings.Junk.permanent.enabled = false
+    newItem(13, shirt(777), false)
+    check(not T.bags[BAG_BACKPACK][13].junk, "disabled permanent list skips gear swaps")
+    UA.settings.Junk.permanent.enabled = true
+    T.Put(BAG_WORN, 3, shirt(777))
+    T.contextMenuCallback({ bagId = BAG_WORN, slotIndex = 3 })
+    entry("Remove from permanent junk").callback()
+    newItem(14, shirt(777), false)
+    check(not T.bags[BAG_BACKPACK][14].junk, "removed rule no longer marks gear")
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -1310,7 +1339,11 @@ end
 
 do
     reset()
+    UA.settings.Junk.permanent.items[777] = "starter shirt"
+    local existing = T.Put(BAG_BACKPACK, 12, { itemId = 777, itemType = ITEMTYPE_ARMOR })
+    local locked = T.Put(BAG_BACKPACK, 13, { itemId = 777, itemType = ITEMTYPE_ARMOR, locked = true })
     T.Fire(EVENT_PLAYER_ACTIVATED)
+    check(existing.junk and not locked.junk, "listed starting clothes already in bag on login")
     check(T.ChatContains("version " .. UA.version .. " is ready"), "welcome message")
     T.chat = {}
     T.Fire(EVENT_PLAYER_ACTIVATED)

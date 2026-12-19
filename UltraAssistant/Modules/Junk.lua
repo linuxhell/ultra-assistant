@@ -209,7 +209,20 @@ function Junk.DestroySlot(bagId, slotIndex)
     return true
 end
 
-local function OnNewItem(_, bagId, slotIndex)
+-- Starter clothes may already be in the backpack or arrive as a gear swap
+-- without the new-item flag. Only revisit explicitly listed armor here.
+local function MarkListedArmor(slotIndex)
+    local permanent = GetSettings().permanent
+    if not permanent.enabled or not permanent.items[GetItemId(BAG_BACKPACK, slotIndex)] then return end
+    if GetItemType(BAG_BACKPACK, slotIndex) ~= ITEMTYPE_ARMOR or IsItemJunk(BAG_BACKPACK, slotIndex) then return end
+    local item, link = Junk.GetItemFacts(BAG_BACKPACK, slotIndex)
+    if not item.isCompanion and Junk.Evaluate(item, GetSettings(), UA.settings.Stolen) then
+        MarkAsJunk(BAG_BACKPACK, slotIndex, link)
+    end
+end
+
+local function OnNewItem(_, bagId, slotIndex, isNew)
+    if not isNew then return MarkListedArmor(slotIndex) end
     -- the slot can already be empty again, e.g. when Banking destroyed the item above a rule's amount first
     if GetItemId(bagId, slotIndex) == 0 then return end
     local item, itemLink = Junk.GetItemFacts(bagId, slotIndex)
@@ -257,7 +270,11 @@ end
 local function MarkAllStacksOf(itemId)
     Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
         if GetItemId(BAG_BACKPACK, slotIndex) == itemId then
-            MarkAsJunk(BAG_BACKPACK, slotIndex, Utils.GetItemLink(BAG_BACKPACK, slotIndex))
+            if GetItemType(BAG_BACKPACK, slotIndex) == ITEMTYPE_ARMOR then
+                MarkListedArmor(slotIndex)
+            else
+                MarkAsJunk(BAG_BACKPACK, slotIndex, Utils.GetItemLink(BAG_BACKPACK, slotIndex))
+            end
         end
     end)
 end
@@ -398,11 +415,10 @@ end
 -- Setup and settings of older versions
 
 function Junk.UpdateEventRegistrations()
-    -- only brand-new stacks: a stack that grows keeps its junk state anyway
+    -- Gear swaps can be reported without the new-item flag.
     Events.Register("JunkNewItem", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnNewItem,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
-            REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT,
-            REGISTER_FILTER_IS_NEW_ITEM, true)
+            REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
     -- "destroy cheap junk" on: any change of a backpack slot (marked as junk by hand, stack grew) is checked
     local isDestroying = GetSettings().destroy.enabled or UA.settings.Stolen.destroy.enabled
     Events.SetRegistered(isDestroying, "JunkCheapCheck", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackSlotChanged,
@@ -455,6 +471,11 @@ end
 
 function Junk:Initialize()
     Junk.MigrateSettings(GetSettings())
+    Events.Register("JunkListedArmor", EVENT_PLAYER_ACTIVATED, function()
+        Events.Unregister("JunkListedArmor", EVENT_PLAYER_ACTIVATED)
+        local permanent = GetSettings().permanent
+        if permanent.enabled and next(permanent.items) then Utils.ForEachSlot(BAG_BACKPACK, MarkListedArmor) end
+    end)
     Junk.UpdateEventRegistrations()
 end
 

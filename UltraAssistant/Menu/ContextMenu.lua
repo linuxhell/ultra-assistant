@@ -9,11 +9,26 @@ local function IsSupportedBag(bagId)
     return bagId == BAG_BACKPACK or bagId == BAG_BANK or bagId == BAG_SUBSCRIBER_BANK or IsHouseBankBag(bagId)
 end
 
+local function PermanentEntry(bagId, slotIndex, itemId)
+    return {
+        label = GetString(UA.Junk.IsPermanentJunk(bagId, slotIndex) and SI_ULTRAASSISTANT_CONTEXT_REMOVE_PERMANENT_JUNK
+                or SI_ULTRAASSISTANT_CONTEXT_ADD_PERMANENT_JUNK),
+        callback = function()
+            if GetItemId(bagId, slotIndex) == itemId then UA.Junk.TogglePermanentJunk(bagId, slotIndex) end
+        end,
+    }
+end
+
 -- Entries for one item (also used by the tests)
 function ContextMenu.GetEntries(bagId, slotIndex)
-    if not bagId or not slotIndex or not IsSupportedBag(bagId) then return nil end
+    if not bagId or not slotIndex or (bagId ~= BAG_WORN and not IsSupportedBag(bagId)) then return nil end
     local itemId = GetItemId(bagId, slotIndex)
     if itemId == 0 then return nil end
+
+    if bagId == BAG_WORN then
+        if GetItemType(bagId, slotIndex) ~= ITEMTYPE_ARMOR then return nil end
+        return { PermanentEntry(bagId, slotIndex, itemId) }
+    end
 
     local entries = {}
     -- first, so it stays visible when the menu opens near the bottom of the screen
@@ -48,11 +63,7 @@ function ContextMenu.GetEntries(bagId, slotIndex)
         }
     end
     entries[#entries + 1] = { label = "-", callback = function() end }
-    entries[#entries + 1] = {
-        label = GetString(UA.Junk.IsPermanentJunk(bagId, slotIndex) and SI_ULTRAASSISTANT_CONTEXT_REMOVE_PERMANENT_JUNK
-                or SI_ULTRAASSISTANT_CONTEXT_ADD_PERMANENT_JUNK),
-        callback = function() UA.Junk.TogglePermanentJunk(bagId, slotIndex) end,
-    }
+    entries[#entries + 1] = PermanentEntry(bagId, slotIndex, itemId)
 
     -- shopping list
     entries[#entries + 1] = { label = "-", callback = function() end }

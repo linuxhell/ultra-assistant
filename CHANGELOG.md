@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.2
+- Add or remove equipped starter clothing such as Soul Shriven pieces from permanent junk. Each piece is opt-in by item ID. Equipped gear stays untouched.
+- Listed armor is checked on entering the game and when moved to the backpack, including swaps that do not report a new item.
+
 ## 2.9.1
 - Automatic theft now waits 60 ms before the first request and 25 ms between requests, down from 200 and 80 ms. Concealment is checked before each request.
 - Skip stolen clothing and disguises by default, including civilian fingerless gloves. Quest items, protective armor and jewelry keep their usual rules. Change this under Loot.

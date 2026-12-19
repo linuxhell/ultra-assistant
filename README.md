@@ -25,7 +25,7 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
   Items taken from the bank, the mail or a guild store, and items you buy, are left alone.
 - **Quest protections:** items wanted by Nibbles and Bits, Morsels and Pecks, A Matter of Leisure / Respect / Tributes, The Covetous Countess and the New Life Festival fishing quest are never marked, sold or destroyed. The Wabbajack and Nowhere keys are never touched.
 - **Companion items:** keep, mark as junk, or destroy new companion items up to a quality.
-- **Permanent junk:** a list of items that are always junk (right-click menu or key binding).
+- **Permanent junk:** a list of items that are always junk (right-click menu or key binding). Right-click each equipped Soul Shriven starter piece and select Ultra Assistant > Add to permanent junk. The rule follows the item ID across characters using the same settings. Equipped pieces stay equipped until you take them off.
 - **Sell** junk at merchants; **destroy** junk up to a value and quality instead of marking it.
 - **Keys** (*Controls > Ultra Assistant*): mark / unmark junk, permanent junk, destroy the item under the mouse (with a quality limit).
 
