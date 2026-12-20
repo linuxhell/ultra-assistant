@@ -301,6 +301,19 @@ function Banking.CanGoIntoVault(itemType, isFromCrownCrate, isSubscriber)
     return itemType == ITEMTYPE_FURNISHING and not isFromCrownCrate and isSubscriber
 end
 
+-- Two pieces of gear can share an item ID but have different traits.
+-- Save the actual copy for non-stackable withdrawals, quantities for stacks.
+local function UniqueKey(slot)
+    local uid = GetItemUniqueId(BAG_BACKPACK, slot)
+    local key = uid and Id64ToString(uid)
+    if key and key ~= "0" then return key end
+end
+
+local function IsWithdrawnCopy(slot)
+    local copies = UA.characterData.banking.withdrawnCopies
+    return copies and next(copies) and copies[UniqueKey(slot)] == GetItemId(BAG_BACKPACK, slot)
+end
+
 -- Can this backpack slot be put into storage? Junk stays for selling; stolen items are refused by every storage;
 -- bound items are refused by guild banks; the furnishing vault takes furnishings only.
 local function CanDeposit(slotIndex, location)
@@ -308,7 +321,7 @@ local function CanDeposit(slotIndex, location)
             IsItemFromCrownCrate(BAG_BACKPACK, slotIndex), IsESOPlusSubscriber()) then
         return false
     end
-    return not IsItemJunk(BAG_BACKPACK, slotIndex) and not IsItemStolen(BAG_BACKPACK, slotIndex)
+    return not IsWithdrawnCopy(slotIndex) and not IsItemJunk(BAG_BACKPACK, slotIndex) and not IsItemStolen(BAG_BACKPACK, slotIndex)
             and not (location == Banking.LOCATION_GUILD and IsItemBound(BAG_BACKPACK, slotIndex))
             and not IsDepositProtected(BAG_BACKPACK, slotIndex, location)
 end
@@ -355,6 +368,13 @@ local function GetDepositableCount(itemId, total)
     return total - reserved
 end
 Banking.GetDepositableCount = GetDepositableCount
+
+-- Assistants and house storage can have a live bank without INTERACTION_BANK.
+local function IsStorageOpen()
+    local interaction = GetInteractionType()
+    return IsBankOpen() or interaction == INTERACTION_BANK or interaction == INTERACTION_GUILDBANK
+            or (visit and visit.location == Banking.LOCATION_GUILD)
+end
 
 local function IsKeptGain(bagId, slotIndex)
     if SCENE_MANAGER:IsShowing("mailInbox") then return true end
@@ -413,9 +433,16 @@ end
 
 local function RememberBackpack()
     ZO_ClearTable(backpackIds)
+    local data = UA.characterData.banking
+    local copies, present = data.withdrawnCopies, {}
     Utils.ForEachSlot(BAG_BACKPACK, function(slot)
         backpackIds[slot] = GetItemId(BAG_BACKPACK, slot)
+        if copies and next(copies) then
+            local key = UniqueKey(slot)
+            if key and copies[key] == backpackIds[slot] then present[key] = copies[key] end
+        end
     end)
+    data.withdrawnCopies = present
     ReviewMaterialProtection()
 end
 
@@ -428,7 +455,19 @@ local function OnBackpackChanged(_, bagId, slotIndex, _, _, _, stackCountChange)
     if HandleSplit(slotIndex, itemId, stackCountChange) then return end
     -- Ultra Assistant's own moves (deposits, withdrawals by category, splits) are not someone else's
     local ownMove = visit and visit.currentMove
-    if ownMove and ownMove.itemId == itemId then return end
+    -- Match each expected backpack event once. A player can withdraw the
+    -- same item (even into the source slot) while a deposit is being confirmed.
+    if ownMove and ownMove.itemId == itemId then
+        if ownMove.sourceBag == BAG_BACKPACK and slotIndex == ownMove.sourceSlot
+                and stackCountChange == -ownMove.quantity and not ownMove.sourceSeen then
+            ownMove.sourceSeen = true
+            return
+        end
+        if slotIndex == ownMove.backpackTarget and stackCountChange == ownMove.quantity and not ownMove.targetSeen then
+            ownMove.targetSeen = true
+            return
+        end
+    end
     local kept = GetKeptItems()
     local withdrawn = UA.characterData.banking.withdrawn
     if emptied and (kept[itemId] or withdrawn[itemId]) then
@@ -443,10 +482,18 @@ local function OnBackpackChanged(_, bagId, slotIndex, _, _, _, stackCountChange)
         kept[itemId] = left > 0 and left or nil
         local reserved = (withdrawn[itemId] or 0) + stackCountChange
         withdrawn[itemId] = reserved > 0 and reserved or nil
-    elseif stackCountChange > 0 and itemId ~= 0 and IsKeptGain(bagId, slotIndex) then
-        kept[itemId] = (kept[itemId] or 0) + stackCountChange
-        local interaction = GetInteractionType()
-        if interaction == INTERACTION_BANK or interaction == INTERACTION_GUILDBANK then
+    elseif stackCountChange > 0 and itemId ~= 0 then
+        local fromBank = IsStorageOpen()
+        local _, maximum = GetSlotStackSize(bagId, slotIndex)
+        local unique = fromBank and maximum == 1 and UniqueKey(slotIndex)
+        if unique then
+            local data = UA.characterData.banking
+            data.withdrawnCopies = data.withdrawnCopies or {}
+            data.withdrawnCopies[unique] = itemId
+        elseif fromBank or IsKeptGain(bagId, slotIndex) then
+            kept[itemId] = (kept[itemId] or 0) + stackCountChange
+        end
+        if fromBank and not unique then
             withdrawn[itemId] = (withdrawn[itemId] or 0) + stackCountChange
         end
     end
@@ -682,9 +729,9 @@ RunNextMove = function()
                        messageId = sourceBag == BAG_BACKPACK and SI_ULTRAASSISTANT_BANKING_CHAT_DEPOSITED or SI_ULTRAASSISTANT_BANKING_CHAT_WITHDRAWN }
         if visit.location == Banking.LOCATION_GUILD then
             visit.skipped[sourceBag .. ":" .. sourceSlot] = true -- never tried twice (e.g. when the guild bank is full)
+            visit.currentMove, move.quantity = move, movedStack
             Utils.TransferToGuildBank(sourceBag, sourceSlot)
             visit.moves = visit.moves + 1
-            move.quantity = movedStack
             return WaitForMove(move)
         end
         local targetBag, targetSlot, movable = FindTargetSlot(targetBags, movedItemId, movedStack)
@@ -692,15 +739,17 @@ RunNextMove = function()
             visit.skipped[sourceBag .. ":" .. sourceSlot] = true -- no room for it: try the next one
             return RunNextMove()
         end
+        move.quantity = movable
+        if targetBag == BAG_BACKPACK then move.backpackTarget = targetSlot end
+        visit.currentMove = move
         Utils.MoveItem(sourceBag, sourceSlot, targetBag, targetSlot, movable)
         visit.moves = visit.moves + 1
-        move.quantity = movable
         return WaitForMove(move)
     end
 
     local move = { sourceBag = BAG_BACKPACK, sourceSlot = slotIndex, originalStack = stack, itemId = itemId, place = visit.name,
                    link = GetItemLink(BAG_BACKPACK, slotIndex, LINK_STYLE_BRACKETS), messageId = SI_ULTRAASSISTANT_BANKING_CHAT_DEPOSITED,
-                   isRule = true }
+                   isRule = true, quantity = quantity }
     if visit.location == Banking.LOCATION_GUILD then
         if quantity < stack then
             -- guild banks only take whole stacks: split the wanted amount off first
@@ -709,15 +758,15 @@ RunNextMove = function()
                 Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_NO_SPACE_TO_SPLIT)
                 return FinishVisit()
             end
+            visit.currentMove, move.backpackTarget = move, emptySlot
             Utils.MoveItem(BAG_BACKPACK, slotIndex, BAG_BACKPACK, emptySlot, quantity)
             move.messageId, move.isRule = nil, false -- only split off; the deposit itself comes next
         else
+            visit.currentMove = move
             Utils.TransferToGuildBank(BAG_BACKPACK, slotIndex)
         end
-        move.quantity = quantity
     else
         visit.currentMove = move
-        move.quantity = quantity
         Utils.MoveItem(BAG_BACKPACK, slotIndex, destination, destinationSlot, quantity)
     end
     visit.moves = visit.moves + 1
@@ -829,14 +878,14 @@ function Banking.PrintBankStatus()
         local rule = rules[id]
         if not rule or rule.location ~= Banking.LOCATION_BANK or seen[id] then return end
         seen[id], matched = true, matched + 1
-        local available = 0
+        local available, reserved = 0, UA.characterData.banking.withdrawn[id] or 0
         Utils.ForEachSlot(BAG_BACKPACK, function(index)
+            if GetItemId(BAG_BACKPACK, index) == id and IsWithdrawnCopy(index) then reserved = reserved + 1 end
             if GetItemId(BAG_BACKPACK, index) == id and CanDeposit(index, Banking.LOCATION_BANK) then
                 available = available + GetSlotStackSize(BAG_BACKPACK, index)
             end
         end)
         local total = Utils.CountItemId(BAG_BACKPACK, id)
-        local reserved = UA.characterData.banking.withdrawn[id] or 0
         local bank = CountInBags(BANK_BAGS, id)
         Utils.PrintAlways(SI_ULTRAASSISTANT_BANKING_STATUS_ITEM, Utils.GetItemLink(BAG_BACKPACK, slot),
                 bank, rule.amount, total, total - available, zo_min(reserved, total))
@@ -896,7 +945,8 @@ function Banking.GetBackpackExcess(itemId)
     if excess <= 0 then return 0 end
     local unprotected = 0
     Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
-        if GetItemId(BAG_BACKPACK, slotIndex) == itemId and not IsItemPlayerLocked(BAG_BACKPACK, slotIndex)
+        if GetItemId(BAG_BACKPACK, slotIndex) == itemId and not IsWithdrawnCopy(slotIndex)
+                and not IsItemPlayerLocked(BAG_BACKPACK, slotIndex)
                 and not UA.FCOIS.IsDestroyLocked(BAG_BACKPACK, slotIndex) then
             unprotected = unprotected + GetSlotStackSize(BAG_BACKPACK, slotIndex)
         end
@@ -912,7 +962,8 @@ function Banking.DestroyBackpackExcess(itemId)
     if remaining <= 0 then return end
     local stacks = {}
     Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
-        if GetItemId(BAG_BACKPACK, slotIndex) == itemId and not IsItemPlayerLocked(BAG_BACKPACK, slotIndex)
+        if GetItemId(BAG_BACKPACK, slotIndex) == itemId and not IsWithdrawnCopy(slotIndex)
+                and not IsItemPlayerLocked(BAG_BACKPACK, slotIndex)
                 and not UA.FCOIS.IsDestroyLocked(BAG_BACKPACK, slotIndex) then
             local size = GetSlotStackSize(BAG_BACKPACK, slotIndex)
             if size == remaining then

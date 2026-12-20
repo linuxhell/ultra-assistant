@@ -351,6 +351,8 @@ end
 function GetItemLink(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.link or "" end
 function GetItemId(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.itemId or 0 end
 function GetItemType(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.itemType or ITEMTYPE_NONE, s and s.specializedType or 0 end
+function GetItemUniqueId(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.uid or 0 end
+function Id64ToString(uid) return tostring(uid) end
 function GetSlotStackSize(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.stack or 0, s and s.maxStack or 200 end
 function IsItemStolen(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.stolen or false end
 function IsItemJunk(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and s.junk or false end

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.8
+- Preserve manual withdrawals when a banker does not report the usual interaction or when an automatic deposit of the same item is still being confirmed.
+- Keep the withdrawn quantity across visits and protect the exact copy of non-stackable gear. Applies to automatic deposits and excess cleanup.
+
 ## 2.9.7
 - Use the configured quality rows and destruction limits for newly stolen gear before laundering, including green gear. Eligible pieces are marked as junk before destruction. Sets and traited equipment remain excluded.
 - Right-click an eligible stolen piece already in the backpack and choose Ultra Assistant > Mark as junk and destroy to apply the rule to that piece.

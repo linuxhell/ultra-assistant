@@ -22,6 +22,7 @@ local function reset()
     UA.Settings.Replace(UA.Settings.defaults)
     ZO_ClearTable(UA.characterData.banking.kept)
     ZO_ClearTable(UA.characterData.banking.withdrawn)
+    UA.characterData.banking.withdrawnCopies = {}
     UA.Banking.UpdateEventRegistrations()
 end
 
@@ -2240,6 +2241,86 @@ do
     UA.Utils.MoveItem = originalMove
     check(rejected == 1 and UA.Utils.CountItemId(BAG_BANK, 2304) == 1, "skip timed out slot and deposit next stack")
     close()
+end
+
+-- Personal bankers may report an open bank with INTERACTION_NONE. A
+-- withdrawal can also arrive before the previous deposit is acknowledged.
+do
+    local id = 80701
+    local function material(n)
+        return { itemId = id, link = "manual ingot", itemType = ITEMTYPE_BLACKSMITHING_MATERIAL, stack = n, maxStack = 200 }
+    end
+    local function open()
+        T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+        T.RunUpdates(10)
+    end
+    local function close()
+        T.Fire(EVENT_CLOSE_BANK)
+        T.RunUpdates(10)
+    end
+    local function setup()
+        reset()
+        UA.settings.Banking.items.rules[id] = { location = "bank", amount = 100, destroyExcess = true }
+        T.Put(BAG_BANK, 0, material(100))
+    end
+    setup()
+    open()
+    T_RequestMoveItem(BAG_BANK, 0, BAG_BACKPACK, 4, 20)
+    close()
+    T.Fire(EVENT_PLAYER_ACTIVATED)
+    open()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, id) == 20, "manual withdrawal survives reopen without interaction tag")
+    close()
+
+    setup()
+    UA.settings.Banking.items.rules[id].destroyExcess = false
+    T.Put(BAG_BACKPACK, 4, material(7))
+    open()
+    T_RequestMoveItem(BAG_BANK, 0, BAG_BACKPACK, 4, 20)
+    close()
+    open()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, id) == 20 and T.bags[BAG_BANK][0].stack == 87,
+            "only the seven free units in a mixed stack are deposited")
+    close()
+
+    setup()
+    T.bags[BAG_BANK][0].stack = 50
+    T.Put(BAG_BACKPACK, 3, material(5))
+    T.interaction = INTERACTION_BANK
+    T.Fire(EVENT_OPEN_BANK, BAG_BANK)
+    T_RequestMoveItem(BAG_BANK, 0, BAG_BACKPACK, 3, 12)
+    T.RunUpdates(10)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, id) == 12, "same slot and ID withdrawal during deposit acknowledgment")
+    close()
+    T.interaction = INTERACTION_NONE
+    open()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, id) == 12, "concurrent withdrawal survives next visit")
+    close()
+
+    reset()
+    UA.settings.Banking.items.rules[id] = { location = "bank", amount = 10 }
+    T.Put(BAG_BANK, 0, { itemId = id, itemType = ITEMTYPE_ARMOR, uid = 555, maxStack = 1 })
+    open()
+    T_RequestMoveItem(BAG_BANK, 0, BAG_BACKPACK, 1, 1)
+    close()
+    T.Fire(EVENT_PLAYER_ACTIVATED)
+    T.Put(BAG_BACKPACK, 2, { itemId = id, itemType = ITEMTYPE_ARMOR, uid = 556, maxStack = 1 })
+    open()
+    check(T.bags[BAG_BACKPACK][1] and T.bags[BAG_BACKPACK][1].uid == 555 and not T.bags[BAG_BACKPACK][2],
+            "keep the exact piece withdrawn when another copy has the same item ID")
+    close()
+
+    reset()
+    local categories = UA.settings.Banking.categories
+    categories.enabled, categories.moves.blacksmithing = true, "deposit"
+    T.Put(BAG_SUBSCRIBER_BANK, 0, material(15))
+    open()
+    T_RequestMoveItem(BAG_SUBSCRIBER_BANK, 0, BAG_BACKPACK, 4, 15)
+    close()
+    open()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, id) == 15, "category respects subscriber withdrawal")
+    close()
+    categories.enabled = false
 end
 
 -- Personal bankers and assistants use the same bag. Delayed readiness, missed

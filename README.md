@@ -40,6 +40,7 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 - The junk exceptions and the quest protections apply to stolen items as well.
 
 ### Banking
+- **Manual withdrawals** stay in the backpack across visits for that character. The add-on reserves the quantity withdrawn from a stack and tracks individual pieces of gear by unique ID. New loot can still be deposited. Use `/ua bankstatus` to inspect reservations for personal bank rules.
 - **Item rules from the right-click menu:** right-click an item > *Ultra Assistant* > *Banking rule*. Choose where to keep it — bank (the default), house storage (any chest) or one chest by its name, the furnishing vault (furnishings, ESO Plus), or one of your guild banks — how many, and tick *Destroy backpack items above this amount* if you want.
 - **Categories:** 32 categories (crafting materials of every craft, style materials, trait stones, known / unknown recipes, motifs, style pages and scribing items, master and holiday writs, glyphs, potions, food, treasure maps, survey reports, fragments, intricate, ornate, furnishings, siege, soul gems, tools, fishing bait). For each one: *bank deposit / withdraw*, *house storage deposit / withdraw*, or *guild bank deposit* into the guild you choose; furnishings also *furnishing vault deposit / withdraw*.
 - Existing stacks are filled first; junk, stolen items and items protected by FCO ItemSaver stay in the backpack; bound items never go to a guild bank. The bank and the backpack are stacked afterwards.
