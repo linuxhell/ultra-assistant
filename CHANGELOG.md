@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.9
+- Reserve withdrawals by the player and Lazy Writ Crafter against automatic deposits only during active crafting quests. The existing pause option still blocks all deposits during writs by default.
+- Resume deposits after the last crafting quest ends, including with the bank open. Recheck current quantities and fill only missing amounts. After crafting quests end, excess backpack items can be destroyed only when the item rule and global excess cleanup are both enabled.
+
 ## 2.9.8
 - Preserve manual withdrawals when a banker does not report the usual interaction or when an automatic deposit of the same item is still being confirmed.
 - Keep the withdrawn quantity across visits and protect the exact copy of non-stackable gear. Applies to automatic deposits and excess cleanup.

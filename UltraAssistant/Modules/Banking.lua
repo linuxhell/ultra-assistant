@@ -301,6 +301,9 @@ function Banking.CanGoIntoVault(itemType, isFromCrownCrate, isSubscriber)
     return itemType == ITEMTYPE_FURNISHING and not isFromCrownCrate and isSubscriber
 end
 
+-- Current storage visit, including confirmed counts and crafting quest state.
+local visit
+
 -- Two pieces of gear can share an item ID but have different traits.
 -- Save the actual copy for non-stackable withdrawals, quantities for stacks.
 local function UniqueKey(slot)
@@ -321,22 +324,15 @@ local function CanDeposit(slotIndex, location)
             IsItemFromCrownCrate(BAG_BACKPACK, slotIndex), IsESOPlusSubscriber()) then
         return false
     end
-    return not IsWithdrawnCopy(slotIndex) and not IsItemJunk(BAG_BACKPACK, slotIndex) and not IsItemStolen(BAG_BACKPACK, slotIndex)
+    return not IsWithdrawnCopy(slotIndex)
+            and not IsItemJunk(BAG_BACKPACK, slotIndex) and not IsItemStolen(BAG_BACKPACK, slotIndex)
             and not (location == Banking.LOCATION_GUILD and IsItemBound(BAG_BACKPACK, slotIndex))
             and not IsDepositProtected(BAG_BACKPACK, slotIndex, location)
 end
 
--- Backpack stack to take from: the biggest one that fits into "missing", else the smallest bigger one.
--- The open bank, house storage or guild bank:
---   { location, countBags, targetBags, name, guildId, moves, accounted = { [itemId] = n } }
--- Track confirmed deposits until the storage count catches up.
-local visit
-
--- Items you did not loot are kept in the backpack: taken out of a bank (by you or an add-on such as Lazy Writ
--- Crafter), bought, from the mail, or crafted (e.g. for writs). [itemId] = quantity, saved per character. They are
--- protected from destruction and automatic category moves. Explicit personal bank rules only exclude
--- actual withdrawals to avoid a loop with writ add-ons. Older kept counts have no source information.
--- What deconstructing or refining gives is not kept: it counts like loot.
+-- Kept counts protect withdrawals, purchases, mail and crafted items from
+-- excess destruction. Only active crafting quests reserve withdrawals against
+-- deposits and excess destruction. Deconstruction and refining results count as ordinary loot.
 local DECONSTRUCTION_RESULT_CATEGORIES = {
     blacksmithing = true, clothing = true, woodworking = true, jewelry = true, enchanting = true,
     styleMaterials = true, traitItems = true, furnishingMaterials = true,
@@ -358,7 +354,26 @@ local function GetFreeCount(itemId, total)
     kept[itemId] = keptHere > 0 and keptHere or nil
     return inBackpack - keptHere
 end
+-- Only release the part recorded as a withdrawal. Mail, purchased goods
+-- and crafted items may share the same stack and retain their own protection.
+local function ReleaseWithdrawals()
+    local data = UA.characterData.banking
+    for id, quantity in pairs(data.withdrawn) do
+        local remaining = (data.kept[id] or 0) - quantity
+        data.kept[id] = remaining > 0 and remaining or nil
+    end
+    ZO_ClearTable(data.withdrawn)
+    if data.withdrawnCopies then ZO_ClearTable(data.withdrawnCopies) end
+end
+
+local function ReleaseExpiredWithdrawals()
+    local data = UA.characterData.banking
+    if not next(data.withdrawn) and not (data.withdrawnCopies and next(data.withdrawnCopies)) then return end
+    if not Utils.HasCraftingWrit() then ReleaseWithdrawals() end
+end
+
 local function GetDepositableCount(itemId, total)
+    if not visit then ReleaseExpiredWithdrawals() end
     local rule = GetRules()[itemId]
     if not rule or rule.location ~= Banking.LOCATION_BANK then return GetFreeCount(itemId, total) end
     local withdrawn = UA.characterData.banking.withdrawn
@@ -484,6 +499,7 @@ local function OnBackpackChanged(_, bagId, slotIndex, _, _, _, stackCountChange)
         withdrawn[itemId] = reserved > 0 and reserved or nil
     elseif stackCountChange > 0 and itemId ~= 0 then
         local fromBank = IsStorageOpen()
+        if fromBank and not Utils.HasCraftingWrit() then return Banking.ScheduleExcessCheck() end
         local _, maximum = GetSlotStackSize(bagId, slotIndex)
         local unique = fromBank and maximum == 1 and UniqueKey(slotIndex)
         if unique then
@@ -570,7 +586,6 @@ local function FinishVisit()
         Events.CallLater("BankingRetry", 500, function()
             if visit ~= failedVisit or not visit.isFinished or not PersonalBankOpen() then return end
             visit.skipped, visit.failed, visit.isFinished = {}, 0, false
-            visit.depositsPaused = GetSettings().pauseDuringWrits and Utils.HasCraftingWrit()
             RunNextMove()
         end)
     end
@@ -599,7 +614,12 @@ local function WaitForMove(move)
                 visit.transferred = visit.transferred + 1
                 if move.isRule then
                     visit.accounted[move.itemId] = visit.accounted[move.itemId] + move.quantity
-                    if GetKeptItems()[move.itemId] then GetFreeCount(move.itemId) end
+                end
+                if move.sourceBag == BAG_BACKPACK and GetKeptItems()[move.itemId] then
+                    local data = UA.characterData.banking
+                    GetFreeCount(move.itemId)
+                    local left = zo_min(data.withdrawn[move.itemId] or 0, data.kept[move.itemId] or 0)
+                    data.withdrawn[move.itemId] = left > 0 and left or nil
                 end
                 if GetSettings().chat.showMoves then Utils.Print(move.messageId, move.quantity, GetIconLink(move.link), move.place) end
             else
@@ -713,8 +733,22 @@ local function FindNextMove()
     end
 end
 
+local function RefreshWritState()
+    local active = Utils.HasCraftingWrit()
+    if not active then ReleaseWithdrawals() end
+    local paused = active and GetSettings().pauseDuringWrits
+    local resume = (visit.hasWrit and not active) or (visit.depositsPaused and not paused)
+    visit.hasWrit, visit.depositsPaused = active, paused
+    if resume then
+        -- The player or Lazy Writ Crafter may have reduced the bank balance.
+        visit.accounted, visit.skipped, visit.rulesOnly = {}, {}, false
+    end
+    return resume
+end
+
 RunNextMove = function()
     if not visit or visit.isFinished then return end
+    RefreshWritState()
     if visit.moves >= MAX_MOVES_PER_VISIT then return FinishVisit() end
 
     local itemId, slotIndex, stack, quantity, destination, destinationSlot = FindNextMove()
@@ -775,8 +809,8 @@ end
 
 local function StartVisit(location, countBags, targetBags, name, guildId)
     visit = { location = location, countBags = countBags, targetBags = targetBags, name = name, guildId = guildId,
-              moves = 0, transferred = 0, failed = 0, accounted = {}, skipped = {},
-              depositsPaused = GetSettings().pauseDuringWrits and Utils.HasCraftingWrit() }
+              moves = 0, transferred = 0, failed = 0, accounted = {}, skipped = {} }
+    RefreshWritState()
     if visit.depositsPaused then Utils.Print(SI_ULTRAASSISTANT_BANKING_CHAT_PAUSED_FOR_WRITS) end
     RunNextMove()
 end
@@ -863,12 +897,19 @@ local function CheckPersonalBank()
     elseif personalStarted then
         EndVisit()
     end
+    if not visit then ReleaseExpiredWithdrawals() end
+    -- Reuse the bank readiness timer. Never interrupt an outstanding transfer.
+    if visit and visit.isFinished and RefreshWritState() then
+        visit.isFinished, visit.transferred, visit.failed = false, 0, 0
+        RunNextMove()
+    end
 end
 
 function Banking.PrintBankStatus()
     local settings = GetSettings()
     local open = PersonalBankOpen()
-    local paused = settings.pauseDuringWrits and Utils.HasCraftingWrit()
+    local active = Utils.HasCraftingWrit()
+    local paused = settings.pauseDuringWrits and active
     local rules, matched, seen = GetRules(), 0, {}
     Utils.PrintAlways(SI_ULTRAASSISTANT_BANKING_STATUS, UA.version, tostring(open),
             tostring(settings.items.enabled and settings.items.bank), tostring(paused),
@@ -878,9 +919,9 @@ function Banking.PrintBankStatus()
         local rule = rules[id]
         if not rule or rule.location ~= Banking.LOCATION_BANK or seen[id] then return end
         seen[id], matched = true, matched + 1
-        local available, reserved = 0, UA.characterData.banking.withdrawn[id] or 0
+        local available, reserved = 0, active and UA.characterData.banking.withdrawn[id] or 0
         Utils.ForEachSlot(BAG_BACKPACK, function(index)
-            if GetItemId(BAG_BACKPACK, index) == id and IsWithdrawnCopy(index) then reserved = reserved + 1 end
+            if active and GetItemId(BAG_BACKPACK, index) == id and IsWithdrawnCopy(index) then reserved = reserved + 1 end
             if GetItemId(BAG_BACKPACK, index) == id and CanDeposit(index, Banking.LOCATION_BANK) then
                 available = available + GetSlotStackSize(BAG_BACKPACK, index)
             end
@@ -938,6 +979,7 @@ end
 -- Items in the backpack above a rule's amount that may be destroyed (not locked, not protected by FCO ItemSaver,
 -- not kept because they came from a bank, a store, the mail or crafting)
 function Banking.GetBackpackExcess(itemId)
+    ReleaseExpiredWithdrawals()
     local rule = GetRules()[itemId]
     if not rule or not rule.destroyExcess or not GetSettings().destroyExcess.enabled then return 0 end
     if type(rule.amount) ~= "number" or rule.amount < 0 or rule.amount ~= zo_floor(rule.amount) then return 0 end

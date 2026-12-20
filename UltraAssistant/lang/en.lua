@@ -169,7 +169,7 @@ local strings = {
     SI_ULTRAASSISTANT_BANKING_RULES_VAULT = "At the furnishing vault",
     SI_ULTRAASSISTANT_BANKING_HEADER_GENERAL = "While crafting writs",
     SI_ULTRAASSISTANT_BANKING_PAUSE_WRITS = "Only take out, never deposit",
-    SI_ULTRAASSISTANT_BANKING_PAUSE_WRITS_TOOLTIP = "While a crafting writ is in your quest journal, nothing is deposited at the bank, house storage or guild bank (withdrawals and currencies still work). Add-ons like Lazy Writ Crafter can take what the writs need without Ultra Assistant putting it back.",
+    SI_ULTRAASSISTANT_BANKING_PAUSE_WRITS_TOOLTIP = "While a crafting writ is in your quest journal, nothing is deposited at the bank, house storage or guild bank (withdrawals and currencies still work). With this off, withdrawals by you or Lazy Writ Crafter are still reserved during crafting quests. Deposits resume after the last crafting quest ends.",
     SI_ULTRAASSISTANT_BANKING_CHAT_PAUSED_FOR_WRITS = "Crafting writs are active: nothing is deposited this time.",
     SI_ULTRAASSISTANT_BANKING_RULES_VAULT_TOOLTIP = "Furnishings only. Putting them in needs ESO Plus; without it the vault can only be emptied.",
     SI_ULTRAASSISTANT_BANKING_RULES_GUILD = "Into guild banks",
@@ -224,7 +224,7 @@ local strings = {
     SI_ULTRAASSISTANT_DIALOG_LOCATION = "Keep it in",
     SI_ULTRAASSISTANT_DIALOG_AMOUNT = "Amount to keep",
     SI_ULTRAASSISTANT_DIALOG_DESTROY = "Destroy backpack items above this amount",
-    SI_ULTRAASSISTANT_DIALOG_HINT = "The amount counts what you have in your backpack, your bank and the chosen storage. With the box ticked, whatever is in your backpack above it is destroyed automatically (items taken out of a bank, bought or crafted are kept).",
+    SI_ULTRAASSISTANT_DIALOG_HINT = "The amount counts what you have in your backpack, your bank and the chosen storage. With the box ticked, whatever is in your backpack above it is destroyed automatically when excess cleanup is enabled. Withdrawals are protected only during crafting quests. Bought, mailed and crafted items stay protected.",
     SI_ULTRAASSISTANT_DIALOG_SAVE = "Save",
 
     -- Loot

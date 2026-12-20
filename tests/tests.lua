@@ -1760,6 +1760,7 @@ do
     T.RunUpdates()
     check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 10, "new apples above the amount destroyed")
 
+    T.quests, T.questTypes = { [1] = 6000 }, { [1] = QUEST_TYPE_CRAFTING }
     -- items taken out of the bank (e.g. by Lazy Writ Crafter) are kept, also when the total is above the amount
     UA.settings.Banking.items.bank = false -- no deposits at this visit
     T.Fire(EVENT_OPEN_BANK, BAG_BANK)
@@ -1780,6 +1781,7 @@ do
     T.RunUpdates()
     check(UA.Utils.CountItemId(BAG_BACKPACK, 1402) == 20, "looted ones destroyed, withdrawn ones kept: " .. UA.Utils.CountItemId(BAG_BACKPACK, 1402))
 
+    T.quests, T.questTypes = {}, {}
     -- without the destroy box (or with the setting off) nothing is destroyed
     UA.Banking.SetRule(1402, { link = "apple", location = "bank", amount = 100, destroyExcess = false })
     T.RunUpdates()
@@ -1994,6 +1996,8 @@ do
     T.Put(BAG_BANK, 1, { itemId = 1802, link = "ingot", itemType = ITEMTYPE_BLACKSMITHING_MATERIAL, stack = 100, maxStack = 200 })
     T.Put(BAG_BANK, 2, { itemId = 1803, link = "potion", itemType = ITEMTYPE_POTION, stack = 5, maxStack = 100 })
     T.interaction = INTERACTION_BANK
+    T.quests, T.questTypes = { [1] = 6000 }, { [1] = QUEST_TYPE_CRAFTING }
+    UA.settings.Banking.pauseDuringWrits = false
     T.Fire(EVENT_OPEN_BANK, BAG_BANK)
     -- the other add-on takes what the writs need, while Ultra Assistant is working
     T.MoveFromBankLikeAnotherAddon = function(bankSlot, backpackSlot, quantity)
@@ -2023,6 +2027,7 @@ do
     T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, 11, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, -10)
     T.Put(BAG_BACKPACK, 12, { itemId = 1802, link = "ingot", itemType = ITEMTYPE_BLACKSMITHING_MATERIAL, stack = 30, maxStack = 200 })
     check(UA.Banking.GetDepositableCount(1802) == 30, "kept number shrinks when the items are used")
+    T.quests, T.questTypes = {}, {}
     categories.enabled = false
     ZO_ClearTable(categories.moves)
     UA.Banking.UpdateEventRegistrations()
@@ -2106,12 +2111,14 @@ do
     T.Put(BAG_BACKPACK, 1, { itemId = 2101, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 9, maxStack = 200 })
     T.RunUpdates(10) -- the regular check
     check(UA.Utils.CountItemId(BAG_BACKPACK, 2101) == 0, "found by the regular check, no message needed")
+    T.quests, T.questTypes = { [1] = 6000 }, { [1] = QUEST_TYPE_CRAFTING }
     -- withdrawn items are remembered per character (saved), so a /reloadui does not forget them
     T.interaction = INTERACTION_BANK
     newItem(2, { itemId = 2101, link = "quartz", itemType = ITEMTYPE_ARMOR_TRAIT, stack = 6, maxStack = 200 })
     T.interaction = INTERACTION_NONE
     T.RunUpdates(10)
     check(UA.Utils.CountItemId(BAG_BACKPACK, 2101) == 6 and UA.characterData.banking.kept[2101] == 6, "withdrawn ones kept and saved")
+    T.quests, T.questTypes = {}, {}
 end
 
 -- Banking: mixed stacks and delayed inventory notifications
@@ -2120,6 +2127,7 @@ do
     local rule = { link = "ore", location = "bank", amount = 100, destroyExcess = true }
     UA.settings.Banking.items.rules[2201] = rule
     T.Put(BAG_BANK, 0, { itemId = 2201, link = "ore", stack = 100 })
+    T.quests, T.questTypes = { [1] = 6000 }, { [1] = QUEST_TYPE_CRAFTING }
     T.interaction = INTERACTION_BANK
     newItem(1, { itemId = 2201, link = "ore", stack = 20 })
     T.interaction = INTERACTION_NONE
@@ -2128,6 +2136,7 @@ do
     check(UA.Utils.CountItemId(BAG_BACKPACK, 2201) == 20 and UA.characterData.banking.kept[2201] == 20,
             "splitting off five looted items preserves all twenty withdrawals across scans")
 
+    T.quests, T.questTypes = {}, {}
     reset()
     UA.settings.Banking.items.rules[2201] = rule
     T.Put(BAG_BACKPACK, 1, { itemId = 2201, link = "ore", stack = 110 })
@@ -2247,6 +2256,7 @@ end
 -- withdrawal can also arrive before the previous deposit is acknowledged.
 do
     local id = 80701
+    T.quests, T.questTypes = { [1] = 6000 }, { [1] = QUEST_TYPE_CRAFTING }
     local function material(n)
         return { itemId = id, link = "manual ingot", itemType = ITEMTYPE_BLACKSMITHING_MATERIAL, stack = n, maxStack = 200 }
     end
@@ -2260,6 +2270,7 @@ do
     end
     local function setup()
         reset()
+        UA.settings.Banking.pauseDuringWrits = false
         UA.settings.Banking.items.rules[id] = { location = "bank", amount = 100, destroyExcess = true }
         T.Put(BAG_BANK, 0, material(100))
     end
@@ -2269,7 +2280,56 @@ do
     close()
     T.Fire(EVENT_PLAYER_ACTIVATED)
     open()
-    check(UA.Utils.CountItemId(BAG_BACKPACK, id) == 20, "manual withdrawal survives reopen without interaction tag")
+    check(UA.Utils.CountItemId(BAG_BACKPACK, id) == 20, "manual withdrawal survives reopen during a writ")
+    T.quests, T.questTypes = {}, {}
+    T.RunUpdates(10)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, id) == 0 and T.bags[BAG_BANK][0].stack == 100,
+            "last writ ends with bank open: release withdrawal and update inventory totals")
+    close()
+    setup()
+    T.quests, T.questTypes = { [1] = 123 }, { [1] = 0 }
+    open()
+    T_RequestMoveItem(BAG_BANK, 0, BAG_BACKPACK, 4, 20)
+    close()
+    open()
+    check(T.bags[BAG_BANK][0].stack == 100, "unrelated quests do not protect withdrawals")
+    close()
+    setup()
+    T.quests, T.questTypes = {}, {}
+    open()
+    T_RequestMoveItem(BAG_BANK, 0, BAG_BACKPACK, 4, 20)
+    close()
+    UA.settings.Banking.items.rules[id].destroyExcess = false
+    T.bags[BAG_BANK][0].stack = 95
+    open()
+    check(T.bags[BAG_BANK][0].stack == 100 and UA.Utils.CountItemId(BAG_BACKPACK, id) == 15,
+            "no writ: deposit only five missing units")
+    close()
+    open()
+    check(T.bags[BAG_BANK][0].stack == 100 and UA.Utils.CountItemId(BAG_BACKPACK, id) == 15,
+            "full target: do not put back or destroy withdrawn remainder")
+    close()
+    setup()
+    open()
+    T_RequestMoveItem(BAG_BANK, 0, BAG_BACKPACK, 4, 20)
+    close()
+    T.bags[BAG_BANK][0].stack = 95
+    open()
+    check(T.bags[BAG_BANK][0].stack == 100 and UA.Utils.CountItemId(BAG_BACKPACK, id) == 15, "refill before cleanup")
+    close()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, id) == 0 and T.bags[BAG_BANK][0].stack == 100, "destroy only remaining excess after closing")
+    setup()
+    T.quests, T.questTypes = { [1] = 6000, [2] = 6001 }, { [1] = QUEST_TYPE_CRAFTING, [2] = QUEST_TYPE_CRAFTING }
+    UA.settings.Banking.pauseDuringWrits = true
+    open()
+    T_RequestMoveItem(BAG_BANK, 0, BAG_BACKPACK, 4, 20)
+    T.quests[1] = nil
+    T.RunUpdates(10)
+    check(T.bags[BAG_BANK][0].stack == 80, "second writ still blocks deposits")
+    T.quests[2] = nil
+    T.RunUpdates(10)
+    check(T.bags[BAG_BANK][0].stack == 100, "default pause expires at last writ")
+    T.quests, T.questTypes = { [1] = 6000 }, { [1] = QUEST_TYPE_CRAFTING }
     close()
 
     setup()
@@ -2298,6 +2358,7 @@ do
     close()
 
     reset()
+    UA.settings.Banking.pauseDuringWrits = false
     UA.settings.Banking.items.rules[id] = { location = "bank", amount = 10 }
     T.Put(BAG_BANK, 0, { itemId = id, itemType = ITEMTYPE_ARMOR, uid = 555, maxStack = 1 })
     open()
@@ -2309,8 +2370,14 @@ do
     check(T.bags[BAG_BACKPACK][1] and T.bags[BAG_BACKPACK][1].uid == 555 and not T.bags[BAG_BACKPACK][2],
             "keep the exact piece withdrawn when another copy has the same item ID")
     close()
+    T.quests = {}
+    open()
+    check(not T.bags[BAG_BACKPACK][1], "withdrawn gear can be deposited after writ")
+    close()
 
     reset()
+    T.quests = { [1] = 6000 }
+    UA.settings.Banking.pauseDuringWrits = false
     local categories = UA.settings.Banking.categories
     categories.enabled, categories.moves.blacksmithing = true, "deposit"
     T.Put(BAG_SUBSCRIBER_BANK, 0, material(15))
@@ -2319,6 +2386,10 @@ do
     close()
     open()
     check(UA.Utils.CountItemId(BAG_BACKPACK, id) == 15, "category respects subscriber withdrawal")
+    close()
+    T.quests, T.questTypes = {}, {}
+    open()
+    check(UA.Utils.CountItemId(BAG_BACKPACK, id) == 0, "category resumes after writ")
     close()
     categories.enabled = false
 end
@@ -2366,12 +2437,14 @@ do
     setup()
     UA.settings.General.silentMode = true
     UA.characterData.banking.withdrawn[7101] = 1
+    T.quests, T.questTypes = { [1] = 6000 }, { [1] = QUEST_TYPE_CRAFTING }
     T.Fire(EVENT_OPEN_BANK, BAG_BANK)
     T.RunUpdates(10)
     SLASH_COMMANDS["/ua"]("bankstatus")
     check(T.ChatContains("v" .. UA.version) and T.ChatContains("Personal bank open=true") and T.ChatContains("bank 107/400")
             and T.ChatContains("reserved withdrawals 1"), "bank status explains blocked item even in silent mode")
     check(#T.CallsOf("RequestMoveItem") == 0, "status does not move a protected withdrawal")
+    T.quests, T.questTypes = {}, {}
     T.Fire(EVENT_CLOSE_BANK)
     UA.settings.General.silentMode = false
 
@@ -2546,8 +2619,8 @@ do
     advance(150)
     check(UA.Utils.CountItemId(BAG_BACKPACK, 45821) == 0 and UA.Utils.CountItemId(BAG_BANK, 45821) == 397,
             "397/200: remove only the extra backpack rune within 150 ms of closing")
-    check(UA.Utils.CountItemId(BAG_BACKPACK, 7301) == 1, "recorded withdrawal survives upgrade")
     advance(1000)
+    check(UA.Utils.CountItemId(BAG_BACKPACK, 7301) == 0, "expired withdrawal no longer blocks excess rule")
     T.interaction = INTERACTION_VENDOR
     newItem(1, { itemId = 45821, link = "Jayde", stack = 1, itemType = ITEMTYPE_ENCHANTING_RUNE_POTENCY })
     T.interaction = INTERACTION_NONE
@@ -2585,7 +2658,7 @@ do
         T.interaction, T.mailOpen = INTERACTION_NONE, false
         T.Fire(EVENT_INVENTORY_FULL_UPDATE)
         advance(700)
-        check(UA.Utils.CountItemId(BAG_BACKPACK, 7401) == 3, "preserve new protected gain from " .. source)
+        check(UA.Utils.CountItemId(BAG_BACKPACK, 7401) == (source == "bank" and 0 or 3), "source protection without a writ: " .. source)
         T.bags[BAG_BACKPACK][5] = nil
         T.Fire(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, BAG_BACKPACK, 5, false, 0, INVENTORY_UPDATE_REASON_DEFAULT, -3)
     end
