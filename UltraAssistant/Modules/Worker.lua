@@ -75,6 +75,7 @@ end
 -- Steps at the station, one after the other (each waits for the game to finish the previous one)
 
 local steps, stepIndex, hasWorked = {}, 0, false
+local isStartingResearch = false
 local RunNextStep
 
 local function StopWaiting()
@@ -97,6 +98,7 @@ local function OnStepTimeout()
 end
 
 RunNextStep = function()
+    isStartingResearch = false
     if IsAwaitingCraftingProcessResponse() then
         return Events.CallLater("WorkerNextStep", 300, RunNextStep)
     end
@@ -151,7 +153,18 @@ local function StartResearch(entry, try, waits)
         Utils.Print(SI_ULTRAASSISTANT_WORKER_CHAT_RESEARCH_FAILED, entry.link)
         OnStepDone()
     end)
+    isStartingResearch = true
     CallProtected("ResearchSmithingTrait", entry.bagId, entry.slotIndex)
+end
+
+-- When a craft ends without items the game alerts "No usable items found", unless its Research tab is open. Research
+-- started here runs on any tab, so the game is told that this one makes no items.
+local function HookCraftingResults()
+    local function OnCraftProcessStarted(craftingResults)
+        if isStartingResearch then craftingResults.craftingProcessProducesItems = false end
+    end
+    if CRAFTING_RESULTS then SecurePostHook(CRAFTING_RESULTS, "StartCraftProcess", OnCraftProcessStarted) end
+    if GAMEPAD_CRAFTING_RESULTS then SecurePostHook(GAMEPAD_CRAFTING_RESULTS, "StartCraftProcess", OnCraftProcessStarted) end
 end
 
 local function AddResearchStep(craftingType)
@@ -259,6 +272,7 @@ end
 
 local function OnStationClosed()
     steps, stepIndex = {}, 0
+    isStartingResearch = false
     Events.Cancel("WorkerNextStep")
     Events.Cancel("WorkerExit")
     StopWaiting()
@@ -275,6 +289,7 @@ function Worker.UpdateEventRegistrations()
 end
 
 function Worker:Initialize()
+    HookCraftingResults()
     Worker.UpdateEventRegistrations()
 end
 

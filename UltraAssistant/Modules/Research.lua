@@ -14,11 +14,10 @@ local Research = UA:RegisterModule({
         autoResearch = true,
         includeBank = true,
         skipSets = true,
-        bought = "mark", -- Research.BOUGHT_*
         -- byType: [key of TYPES] = { [trait type] = true/false }; slots: [key of SLOTS] = true/false; all filled below
-        weapons = { maxQuality = ITEM_DISPLAY_QUALITY_ARCANE, byType = {} },
-        armor = { maxQuality = ITEM_DISPLAY_QUALITY_ARCANE, byType = {}, slots = {} },
-        jewelry = { maxQuality = ITEM_DISPLAY_QUALITY_ARCANE, byType = {} },
+        weapons = { minQuality = ITEM_DISPLAY_QUALITY_NORMAL, byType = {} },
+        armor = { minQuality = ITEM_DISPLAY_QUALITY_NORMAL, byType = {}, slots = {} },
+        jewelry = { minQuality = ITEM_DISPLAY_QUALITY_NORMAL, byType = {} },
         icons = { bags = true, stores = true, size = 20 },
     },
 })
@@ -204,11 +203,6 @@ Research.PICK_BOUGHT = "bought"
 Research.PICK_MANUAL = "manual"   -- use it, whatever the limits say
 Research.PICK_NEVER = "never"
 
--- What happens with bought items above the limits (quality, sets)
-Research.BOUGHT_OFF = "off"
-Research.BOUGHT_MARK = "mark"         -- marked and kept, but not used up automatically
-Research.BOUGHT_RESEARCH = "research"
-
 local function GetPicks()
     local data = UA.characterData
     data.researchPicks = data.researchPicks or {}
@@ -249,27 +243,27 @@ local function GetCandidate(bagId, slotIndex)
     if permanent.enabled and permanent.items[GetItemId(bagId, slotIndex)] then return nil, SI_ULTRAASSISTANT_RESEARCH_REASON_JUNK end
     if UA.FCOIS.IsResearchBlocked(bagId, slotIndex) then return nil, SI_ULTRAASSISTANT_RESEARCH_REASON_FCOIS end
 
-    -- limits: they are for items that just turn up; a bought or hand-picked item may be above them
-    local quality = GetItemLinkDisplayQuality(link)
+    -- "this quality or above"; only a hand-picked item may be below it
+    local quality, minQuality = GetItemLinkDisplayQuality(link), settings[kind].minQuality
+    if pick ~= Research.PICK_MANUAL and (minQuality == UA.Menu.QUALITY_OFF or quality < minQuality) then
+        return nil, SI_ULTRAASSISTANT_RESEARCH_REASON_QUALITY
+    end
+    -- set items the options leave out: bought ones are marked and kept, but not used up (maybe bought to wear)
     local limit
-    if quality > settings[kind].maxQuality then
-        limit = SI_ULTRAASSISTANT_RESEARCH_REASON_QUALITY
-    elseif GetItemLinkSetInfo(link) then
+    if GetItemLinkSetInfo(link) then
         if settings.skipSets then
             limit = SI_ULTRAASSISTANT_RESEARCH_REASON_SET
         elseif IsItemLinkSetCollectionPiece(link) and not IsItemSetCollectionPieceUnlocked(GetItemLinkItemId(link)) then
             limit = SI_ULTRAASSISTANT_RESEARCH_REASON_UNCOLLECTED
         end
     end
-    local isBoughtAllowed = pick == Research.PICK_BOUGHT and settings.bought ~= Research.BOUGHT_OFF
-            and settings[kind].maxQuality ~= UA.Menu.QUALITY_OFF
-    if limit and pick ~= Research.PICK_MANUAL and not isBoughtAllowed then return nil, limit end
+    if limit and not pick then return nil, limit end
 
     return { bagId = bagId, slotIndex = slotIndex, link = link, key = craftingType .. ":" .. lineIndex .. ":" .. traitIndex,
              craftingType = craftingType, lineIndex = lineIndex, traitIndex = traitIndex, quality = quality,
              value = GetItemSellValueWithBonuses(bagId, slotIndex), instanceId = GetInstanceKey(bagId, slotIndex),
              pick = pick, limit = limit,
-             isMarkOnly = limit ~= nil and pick == Research.PICK_BOUGHT and settings.bought ~= Research.BOUGHT_RESEARCH }
+             isMarkOnly = limit ~= nil and pick == Research.PICK_BOUGHT }
 end
 
 local function GetMarkedInstances()
@@ -352,15 +346,21 @@ function Research.CanPick(bagId, slotIndex)
             and Research.GetTraitState(Utils.GetItemLink(bagId, slotIndex)) == Research.STATE_UNKNOWN
 end
 
+-- Kept and also used up at a station (bought set items can be marked only)
+function Research.IsToBeUsed(bagId, slotIndex)
+    if not Research.IsReserved(bagId, slotIndex) then return false end
+    return not Research.GetReserved()[GetSlotKey(bagId, slotIndex)].isMarkOnly
+end
+
 -- Right-click menu: use exactly this item, or never use it
 function Research.TogglePick(bagId, slotIndex)
     local key = Utils.GetUniqueKey(bagId, slotIndex)
     if not key then return end
     Research.Invalidate()
-    local isReserved = Research.IsReserved(bagId, slotIndex)
-    GetPicks()[key] = isReserved and Research.PICK_NEVER or Research.PICK_MANUAL
+    local isUsed = Research.IsToBeUsed(bagId, slotIndex)
+    GetPicks()[key] = isUsed and Research.PICK_NEVER or Research.PICK_MANUAL
     Research.Invalidate()
-    if not isReserved then
+    if not isUsed then
         local candidate, reason = GetCandidate(bagId, slotIndex)
         local link = Utils.GetItemLink(bagId, slotIndex)
         if candidate then
@@ -378,7 +378,7 @@ local function IsBuying()
 end
 
 local function OnBackpackItem(_, bagId, slotIndex, _, _, _, stackChange)
-    if not stackChange or stackChange <= 0 or GetSettings().bought == Research.BOUGHT_OFF or not IsBuying() then return end
+    if not stackChange or stackChange <= 0 or not IsBuying() then return end
     local link = Utils.GetItemLink(bagId, slotIndex)
     local key = Research.GetTraitState(link) and Utils.GetUniqueKey(bagId, slotIndex)
     if not key then return end
@@ -479,7 +479,7 @@ local function GetBusyLines(craftingType)
 end
 
 -- Items to research now: one per free research slot and per line (a line researches one trait at a time).
--- Also returns how many kept items have to wait: { busy = no free slot or line, markOnly = bought, above the limits }
+-- Also returns how many kept items have to wait: { busy = no free slot or line, markOnly = bought set items }
 function Research.GetPlan(craftingType)
     local plan, waiting = {}, { busy = 0, markOnly = 0 }
     if not Research.IsAutomatic() then return plan, waiting end
@@ -587,6 +587,7 @@ end
 
 -- Up to 2.9.9 research was a part of the "Crafting stations" section.
 function Research.MigrateSettings(settings, workerSettings)
+    settings.bought = nil -- option of 3.3
     -- 3.0 / 3.1 had one list of traits (and one of types) for all weapons, armor or jewelry
     for kind, types in pairs(TYPES) do
         local kindSettings = settings[kind]
@@ -599,14 +600,16 @@ function Research.MigrateSettings(settings, workerSettings)
             end
             kindSettings.traits, kindSettings.types = nil, nil
         end
-        -- "Worn" could be chosen, but such items never have a trait
-        if kindSettings.maxQuality == ITEM_DISPLAY_QUALITY_TRASH then kindSettings.maxQuality = ITEM_DISPLAY_QUALITY_NORMAL end
+        -- up to 3.3 the quality was a maximum; now it is "this quality or above"
+        if kindSettings.maxQuality ~= nil then
+            if kindSettings.maxQuality == UA.Menu.QUALITY_OFF then kindSettings.minQuality = UA.Menu.QUALITY_OFF end
+            kindSettings.maxQuality = nil
+        end
     end
     local old = workerSettings.research
     if type(old) ~= "table" then return end
     if old.enabled then
         settings.enabled, settings.autoResearch, settings.markWithFCOIS = true, true, false
-        for kind in pairs(TRAITS) do settings[kind].maxQuality = ITEM_DISPLAY_QUALITY_LEGENDARY end -- it had no limit
         if old.skipSets ~= nil then settings.skipSets = old.skipSets end
     end
     workerSettings.research = nil
@@ -631,7 +634,7 @@ local KIND_MENUS = {
 -- Half-width checkboxes for the table choices = getChoices(), under a title with a button that switches all of them.
 -- entries: { key, name }
 local function AddChoices(list, kind, title, entries, getChoices)
-    local function IsKindOff() return not GetSettings().enabled or GetSettings()[kind].maxQuality == UA.Menu.QUALITY_OFF end
+    local function IsKindOff() return not GetSettings().enabled or GetSettings()[kind].minQuality == UA.Menu.QUALITY_OFF end
     list[#list + 1] = { type = "header", name = title, width = "full" }
     list[#list + 1] = {
         type = "button", name = GetString(SI_ULTRAASSISTANT_RESEARCH_ALL_NONE), width = "full", disabled = IsKindOff,
@@ -677,10 +680,6 @@ function Research:BuildMenu(controls)
         bind.Checkbox(nil, "autoResearch", SI_ULTRAASSISTANT_RESEARCH_AUTO, SI_ULTRAASSISTANT_RESEARCH_AUTO_TOOLTIP, options),
         bind.Checkbox(nil, "includeBank", SI_ULTRAASSISTANT_RESEARCH_BANK, nil, options),
         bind.Checkbox(nil, "skipSets", SI_ULTRAASSISTANT_RESEARCH_SKIP_SETS, SI_ULTRAASSISTANT_RESEARCH_SKIP_SETS_TOOLTIP, options),
-        bind.Dropdown(nil, "bought", SI_ULTRAASSISTANT_RESEARCH_BOUGHT, SI_ULTRAASSISTANT_RESEARCH_BOUGHT_TOOLTIP,
-                { GetString(SI_ULTRAASSISTANT_RESEARCH_BOUGHT_OFF), GetString(SI_ULTRAASSISTANT_RESEARCH_BOUGHT_MARK),
-                  GetString(SI_ULTRAASSISTANT_RESEARCH_BOUGHT_RESEARCH) },
-                { Research.BOUGHT_OFF, Research.BOUGHT_MARK, Research.BOUGHT_RESEARCH }, options),
         Menu.Description(SI_ULTRAASSISTANT_RESEARCH_ALWAYS_KEPT),
     }
     Research.Icons.AddMenuControls(list, bind)
@@ -692,6 +691,8 @@ function Research:BuildMenu(controls)
         if qualityValues[index] == ITEM_DISPLAY_QUALITY_TRASH then
             table.remove(qualityNames, index)
             table.remove(qualityValues, index)
+        elseif qualityValues[index] ~= Menu.QUALITY_OFF then
+            qualityNames[index] = zo_strformat(GetString(SI_ULTRAASSISTANT_RESEARCH_QUALITY_OR_ABOVE), qualityNames[index])
         end
     end
     -- one section for each of weapons, armor and jewelry: every item type with its own traits below it
@@ -700,7 +701,7 @@ function Research:BuildMenu(controls)
         local kindList = {
             Menu.Header(SI_ULTRAASSISTANT_RESEARCH_HEADER_ALL_TYPES),
             Menu.Description(SI_ULTRAASSISTANT_RESEARCH_KIND_DESCRIPTION),
-            bind.Dropdown(kind, "maxQuality", SI_ULTRAASSISTANT_RESEARCH_QUALITY, SI_ULTRAASSISTANT_RESEARCH_QUALITY_TOOLTIP,
+            bind.Dropdown(kind, "minQuality", SI_ULTRAASSISTANT_RESEARCH_QUALITY, SI_ULTRAASSISTANT_RESEARCH_QUALITY_TOOLTIP,
                     qualityNames, qualityValues, options),
             {
                 type = "button", name = GetString(SI_ULTRAASSISTANT_RESEARCH_ALL_TYPES), width = "full", disabled = IsOff,

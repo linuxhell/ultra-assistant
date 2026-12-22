@@ -1453,6 +1453,9 @@ do
     local research = T.CallsOf("ResearchSmithingTrait")
     check(#research == 1 and research[1][2] == 2, "then research started with the mace (axe busy, one free slot)")
     check(#T.CallsOf("ShowBaseScene") == 1 and T.ChatContains("Deconstructing 1 item(s)"), "left the station when done")
+    check(CRAFTING_RESULTS.craftingProcessProducesItems == false, "research: no alert about missing items")
+    CRAFTING_RESULTS:StartCraftProcess()
+    check(CRAFTING_RESULTS.craftingProcessProducesItems == true, "other crafts keep the alert")
     T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
 
     -- the rule itself
@@ -1518,11 +1521,12 @@ do
     start()
     gear(1, { quality = 3 })
     gear(2, { quality = 2 })
-    gear(3, { traitType = CHARGED, quality = 4 })
+    settings.weapons.minQuality = 2
+    gear(3, { traitType = CHARGED, quality = 1 })
     gear(4, { traitType = CHARGED, locked = true })
     gear(5, { traitType = CHARGED, set = true })
     check(kept(2) and not kept(1), "lowest quality kept per trait")
-    check(not kept(3) and not kept(4) and not kept(5), "above the quality limit, locked and set items not kept")
+    check(not kept(3) and not kept(4) and not kept(5), "below the quality, locked and set items not kept")
     check(marks[3000000002] and not marks[3000000001], "kept item marked with FCO ItemSaver, the mark moved from the worse one")
     check(UA.characterData.researchMarks["3000000002"], "big item ids are remembered as text")
 
@@ -1535,26 +1539,49 @@ do
     gear(4, { itemType = ITEMTYPE_ARMOR, weaponType = WEAPONTYPE_NONE, equipType = EQUIP_TYPE_RING, traitType = ARCANE, craftingType = JW })
     check(not kept(1) and kept(2) and kept(3) and kept(4), "trait off for maces only; bow, shield and ring kept")
 
-    -- bought above the limits: marked, but only researched when chosen
+    -- "this quality or above", also for bought items
+    for minQuality = 1, 5 do
+        for quality = 1, 5 do
+            start()
+            settings.armor.minQuality = minQuality
+            gear(1, with(shield, { quality = quality }), INTERACTION_VENDOR)
+            open(WW)
+            check(researched() == (quality >= minQuality and 1 or 0), "quality " .. quality .. " with " .. minQuality .. " or above")
+            T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+        end
+    end
+    check(T.ChatContains("Kept for trait research"), "bought item: told")
     start()
-    settings.armor.maxQuality = 1
-    gear(1, with(shield, { quality = 3 }))
-    check(not kept(1), "looted shield above the limit not kept")
+    settings.armor.minQuality = UA.Menu.QUALITY_OFF
+    gear(1, shield)
+    check(not kept(1), "quality off")
+
+    -- bought set items: marked, but only researched when chosen
     start()
-    settings.armor.maxQuality = 1
-    gear(1, with(shield, { quality = 3, set = true }), INTERACTION_VENDOR)
-    check(kept(1) and T.ChatContains("Marked for trait research"), "bought shield above the limits marked")
+    gear(1, with(shield, { set = true }), INTERACTION_VENDOR)
+    check(kept(1) and T.ChatContains("Marked for trait research"), "bought set shield marked")
     open(WW)
     check(researched() == 0 and T.ChatContains("are only marked"), "not used up, and the station says why")
     T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
-    settings.bought = "research"
+    local offered = false
+    for _, entry in ipairs(UA.ContextMenu.GetEntries(1, 1)) do
+        if entry.label == GetString(SI_ULTRAASSISTANT_CONTEXT_RESEARCH_USE) then offered = true entry.callback() end
+    end
+    check(offered, "right-click offers to use it")
     open(WW)
     check(researched() == 1, "used up when chosen")
     T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
 
+    -- settings of 3.3
+    local old = UA.Utils.DeepCopy(UA.Settings.defaults.Research)
+    old.armor.maxQuality, old.jewelry.maxQuality = 1, UA.Menu.QUALITY_OFF
+    UA.Research.MigrateSettings(old, {})
+    check(old.armor.minQuality == 1 and old.armor.maxQuality == nil and old.jewelry.minQuality == UA.Menu.QUALITY_OFF, "old maximum replaced, off stays off")
+
     -- picked with the right-click menu
     start()
-    gear(1, { quality = 5 })
+    settings.weapons.minQuality = 5
+    gear(1, { quality = 2 })
     UA.Research.TogglePick(BAG_BACKPACK, 1)
     check(kept(1), "picked by hand, whatever the limits say")
     UA.Research.TogglePick(BAG_BACKPACK, 1)

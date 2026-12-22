@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.4.0
+- Trait research: the quality is now "this quality or above" (e.g. Fine or above, Epic or above) instead of a maximum. When several items fit, the one with the lowest quality is still used first. **Check it after updating:** it starts as "Normal or above", so purple and gold items can be used too; an old "Off" stays off.
+- Bought items without a set are researched like any other item. Before, green or better ones could end up only marked.
+- Removed the option "Bought items above the limits". Bought set items that are left out (uncollected, or "Never use set items" is on) are still marked and kept; right-click one to use it for research.
+- The game no longer alerts "No usable items found" when the add-on starts a research.
+
 ## 3.3.2
 New:
 - **Trait research** has its own settings: keeps one item per trait you still need, never junks or deconstructs it, and marks it with the research icon of FCO ItemSaver. Choose the traits for every weapon type, armor weight, shields, rings and necklaces, plus the armor pieces and a quality limit.

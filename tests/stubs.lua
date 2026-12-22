@@ -691,10 +691,16 @@ protected("RequestEquipItem", function(bagId, slotIndex, wornBag, equipSlot) rec
 protected("SelectSlotItem", function(bagId, slotIndex, actionSlot) record("SelectSlotItem", bagId, slotIndex, actionSlot)
     T.quickslots[actionSlot] = T.bags[bagId][slotIndex] end)
 protected("BindItem", function(bagId, slotIndex) record("BindItem", bagId, slotIndex); slot(bagId, slotIndex).bound = true end)
+-- the game's crafting results: with the Research tab closed it expects items, and alerts when there are none
+local function craftingResults()
+    return { StartCraftProcess = function(self) self.craftingProcessProducesItems = true end }
+end
+CRAFTING_RESULTS, GAMEPAD_CRAFTING_RESULTS = craftingResults(), craftingResults()
 protected("ResearchSmithingTrait", function(bagId, slotIndex)
     record("ResearchSmithingTrait", bagId, slotIndex)
     if T.refuseResearch then return end
     T.bags[bagId][slotIndex] = nil
+    CRAFTING_RESULTS:StartCraftProcess()
     T.Fire(EVENT_SMITHING_TRAIT_RESEARCH_STARTED)
 end)
 local originalIsProtected = IsProtectedFunction

@@ -75,7 +75,7 @@ function ContextMenu.GetEntries(bagId, slotIndex)
     entries[#entries + 1] = PermanentEntry(bagId, slotIndex, itemId)
     if UA.Research.CanPick(bagId, slotIndex) then
         entries[#entries + 1] = {
-            label = GetString(UA.Research.IsReserved(bagId, slotIndex) and SI_ULTRAASSISTANT_CONTEXT_RESEARCH_NEVER
+            label = GetString(UA.Research.IsToBeUsed(bagId, slotIndex) and SI_ULTRAASSISTANT_CONTEXT_RESEARCH_NEVER
                     or SI_ULTRAASSISTANT_CONTEXT_RESEARCH_USE),
             callback = function()
                 if GetItemId(bagId, slotIndex) == itemId then UA.Research.TogglePick(bagId, slotIndex) end

@@ -68,9 +68,10 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 
 ### Trait research
 - Keeps one item for every trait you still have to research (the lowest quality), so it is never junked or deconstructed, and marks it with the research icon of FCO ItemSaver.
-- **Traits per item type:** every weapon type, light / medium / heavy armor, shields, rings and necklaces have their own list of traits. Armor pieces and a quality limit can be chosen too.
+- **Traits per item type:** every weapon type, light / medium / heavy armor, shields, rings and necklaces have their own list of traits. Armor pieces can be chosen too.
 - **At the station** it waits for refining and deconstructing, then starts the research while slots are free. Research uses up the item.
-- **Bought items** above the quality limit, or set items, are marked and kept; choose *Mark and research* to use them up as well. Right-click an item > *Ultra Assistant* to use it for research or to exclude it.
+- **Quality:** choose the lowest quality to use, e.g. *Fine or above* or *Epic or above*. When several items fit, the one with the lowest quality is used.
+- **Bought set items** that the set options leave out are only marked and kept. Right-click an item > *Ultra Assistant* to use it for research or to exclude it.
 - **Check marks** show traits you already know (green) or are researching (orange) in the backpack, banks, house storage, at merchants and in guild stores.
 
 ### Food, potions & poisons
