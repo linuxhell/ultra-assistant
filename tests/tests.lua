@@ -248,6 +248,26 @@ do
 
     -- item kinds from item facts
     local K = UA.ItemKinds.GetKind
+    for _, raw in ipairs({ ITEMTYPE_RAW_MATERIAL, ITEMTYPE_BLACKSMITHING_RAW_MATERIAL, ITEMTYPE_CLOTHIER_RAW_MATERIAL,
+                           ITEMTYPE_WOODWORKING_RAW_MATERIAL, ITEMTYPE_JEWELRYCRAFTING_RAW_MATERIAL }) do
+        check(K({ itemId = 1, itemType = raw }) == "rawMaterials", "raw material " .. raw)
+    end
+    check(K({ itemId = 1, itemType = ITEMTYPE_BLACKSMITHING_MATERIAL }) == "materials", "refined material")
+    for _, case in ipairs({ { "sell", "junk" }, { "destroy", "destroy" }, { "keep" }, { "launder" } }) do
+        local stolenRaw = UA.Utils.DeepCopy(UA.Settings.defaults.Stolen)
+        stolenRaw.actions.rawMaterials = case[1]
+        local ore = { itemId = 1, kind = "rawMaterials", itemType = ITEMTYPE_BLACKSMITHING_RAW_MATERIAL, quality = 1, sellValue = 5,
+                      isStolen = true, stackValue = 5 }
+        check(UA.Junk.Evaluate(ore, UA.Utils.DeepCopy(UA.Settings.defaults.Junk), stolenRaw) == case[2], "stolen ore: " .. case[1])
+        check(UA.Stolen.GetAction(ore, stolenRaw, UA.Settings.defaults.Junk.rules) == case[1], "stolen ore action: " .. case[1])
+    end
+    local before = UA.Utils.DeepCopy(UA.Settings.defaults.Stolen)
+    before.actions.materials = "launder"
+    UA.Stolen.MigrateSettings(before)
+    check(before.actions.rawMaterials == "launder", "raw materials take over the old choice")
+    before.actions.rawMaterials = "keep"
+    UA.Stolen.MigrateSettings(before)
+    check(before.actions.rawMaterials == "keep", "only once")
     check(K({ itemId = 33235, itemType = ITEMTYPE_TOOL }) == nil, "Wabbajack never touched")
     check(K({ itemId = 223701, itemType = ITEMTYPE_TROPHY }) == nil, "Nowhere key never touched")
     check(K({ itemId = 224302, itemType = ITEMTYPE_TROPHY }) == "nowhereKeys", "Wondrous Nowhere Key")

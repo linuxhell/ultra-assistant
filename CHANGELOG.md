@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.5.0
+- Stolen items: raw materials (ore, rough wood, raw cloth and leather, jewelry dust, raw style materials) have their own line: keep, launder, sell at the fence or destroy. "Crafting materials" is now "Refined materials". Raw materials start with the action you had chosen for both.
+
 ## 3.4.0
 - Trait research: the quality is now "this quality or above" (e.g. Fine or above, Epic or above) instead of a maximum. When several items fit, the one with the lowest quality is still used first. **Check it after updating:** it starts as "Normal or above", so purple and gold items can be used too; an old "Off" stays off.
 - Bought items without a set are researched like any other item. Before, green or better ones could end up only marked.

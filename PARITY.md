@@ -41,7 +41,7 @@ Since version 2.2.0 every Personal Assistant feature on this list is in Ultra As
 ## Stolen items & fence
 | Feature | Status |
 |---|---|
-| An action for every kind of stolen item: keep / launder / sell / destroy (29 kinds) | ✅ 2.2 |
+| An action for every kind of stolen item: keep / launder / sell / destroy (30 kinds) | ✅ 2.2 |
 | Launder stolen Wondrous Nowhere Keys (never sold or destroyed) | ✅ 2.5 |
 | Stolen weapons / armor / jewelry with their **own** quality × trait grid and value slider | ➕ 2.2 |
 | Stolen ornate, intricate, glyphs by quality | ✅ 2.2 |

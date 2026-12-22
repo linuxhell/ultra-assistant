@@ -193,6 +193,11 @@ local function MigrateSettings(settings)
         settings.fence.sell = junk.legacyFenceSell
         junk.legacyFenceSell = nil
     end
+    -- up to 3.4 raw materials followed the line of the refined ones
+    if not settings.hasRawMaterials then
+        if settings.actions.rawMaterials == Stolen.ACTION_KEEP then settings.actions.rawMaterials = settings.actions.materials end
+        settings.hasRawMaterials = true
+    end
 end
 Stolen.MigrateSettings = MigrateSettings
 
