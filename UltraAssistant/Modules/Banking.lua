@@ -325,7 +325,7 @@ local function CanDeposit(slotIndex, location)
         return false
     end
     return not IsWithdrawnCopy(slotIndex)
-            and not IsItemJunk(BAG_BACKPACK, slotIndex) and not IsItemStolen(BAG_BACKPACK, slotIndex)
+            and not UA.Junk.IsJunk(BAG_BACKPACK, slotIndex) and not IsItemStolen(BAG_BACKPACK, slotIndex)
             and not (location == Banking.LOCATION_GUILD and IsItemBound(BAG_BACKPACK, slotIndex))
             and not IsDepositProtected(BAG_BACKPACK, slotIndex, location)
 end
@@ -828,7 +828,11 @@ local function EndVisit()
     personalStarted = false
     ScheduleExcessCheck()
     if not visit then return end
-    if visit.location ~= Banking.LOCATION_BANK then
+    -- When another guild was selected, the guild bank bag already shows that guild's items: its amounts must not be
+    -- saved for the guild of this visit (they decide what "destroy above the amount" destroys).
+    if visit.location == Banking.LOCATION_GUILD and GetSelectedGuildBankId() ~= visit.guildId then
+        Utils.Debug("guild bank changed, amounts of guild %s not updated", tostring(visit.guildId))
+    elseif visit.location ~= Banking.LOCATION_BANK then
         RememberStoredCounts(visit.location, visit.guildId)
     end
     FinishVisit()

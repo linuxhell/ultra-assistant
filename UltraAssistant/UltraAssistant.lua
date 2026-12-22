@@ -51,6 +51,7 @@ local SLASH_ACTIONS = {
     help = PrintHelp,
     rules = function() UA.RulesWindow.Show() end,
     bankstatus = UA.Banking.PrintBankStatus,
+    research = function() UA.Research.PrintStatus() end,
     bank = function() UA.RulesWindow.Show(UA.RulesWindow.TAB_BANKING) end,
     junk = function() UA.RulesWindow.Show(UA.RulesWindow.TAB_JUNK) end,
     shop = function() UA.RulesWindow.Show(UA.RulesWindow.TAB_SHOPPING) end,

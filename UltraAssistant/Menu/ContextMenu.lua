@@ -73,6 +73,24 @@ function ContextMenu.GetEntries(bagId, slotIndex)
     end
     entries[#entries + 1] = { label = "-", callback = function() end }
     entries[#entries + 1] = PermanentEntry(bagId, slotIndex, itemId)
+    if UA.Research.CanPick(bagId, slotIndex) then
+        entries[#entries + 1] = {
+            label = GetString(UA.Research.IsReserved(bagId, slotIndex) and SI_ULTRAASSISTANT_CONTEXT_RESEARCH_NEVER
+                    or SI_ULTRAASSISTANT_CONTEXT_RESEARCH_USE),
+            callback = function()
+                if GetItemId(bagId, slotIndex) == itemId then UA.Research.TogglePick(bagId, slotIndex) end
+            end,
+        }
+    end
+    if bagId == BAG_BACKPACK and UA.Junk.IsCompanionItem(bagId, slotIndex) then -- the game has no entry for these
+        entries[#entries + 1] = {
+            label = GetString(UA.Junk.IsCompanionJunk(bagId, slotIndex) and SI_ULTRAASSISTANT_CONTEXT_COMPANION_UNJUNK
+                    or SI_ULTRAASSISTANT_CONTEXT_COMPANION_JUNK),
+            callback = function()
+                if GetItemId(bagId, slotIndex) == itemId then UA.Junk.ToggleCompanionJunk(bagId, slotIndex) end
+            end,
+        }
+    end
 
     -- shopping list
     entries[#entries + 1] = { label = "-", callback = function() end }

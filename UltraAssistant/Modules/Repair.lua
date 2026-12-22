@@ -70,6 +70,7 @@ local function RepairWithGold(merchantSettings)
     if isMissingGold then
         Utils.Print(SI_ULTRAASSISTANT_REPAIR_CHAT_NOT_ENOUGH_GOLD)
     end
+    return totalCost
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -96,7 +97,8 @@ local function GetEntryPrice(entryIndex, allowAlliancePoints)
 end
 
 -- Buys the item until the backpack holds the wanted amount.
-local function BuyUpTo(itemId, wantedAmount, allowAlliancePoints)
+-- spent: [currency] = what this visit has cost so far (the game subtracts it only a moment later)
+local function BuyUpTo(itemId, wantedAmount, allowAlliancePoints, spent)
     local missing = wantedAmount - Utils.CountItemId(BAG_BACKPACK, itemId)
     if missing <= 0 then return end
 
@@ -105,33 +107,39 @@ local function BuyUpTo(itemId, wantedAmount, allowAlliancePoints)
     local price, currencyType = GetEntryPrice(entryIndex, allowAlliancePoints)
     if not price then return end
 
-    local available = GetCurrencyAmount(currencyType, CURRENCY_LOCATION_CHARACTER)
+    local available = GetCurrencyAmount(currencyType, CURRENCY_LOCATION_CHARACTER) - (spent[currencyType] or 0)
     local quantity = zo_min(missing, GetStoreEntryMaxBuyable(entryIndex), zo_floor(available / price))
     local itemLink = GetStoreItemLink(entryIndex, LINK_STYLE_BRACKETS)
     if quantity > 0 then
         BuyStoreItem(entryIndex, quantity)
+        spent[currencyType] = (spent[currencyType] or 0) + quantity * price
         Utils.Print(SI_ULTRAASSISTANT_REPAIR_CHAT_BOUGHT, quantity, itemLink,
                 ZO_Currency_Format(quantity * price, currencyType, ZO_CURRENCY_FORMAT_AMOUNT_ICON, false))
-    else
+    elseif available < price then
         Utils.Print(SI_ULTRAASSISTANT_REPAIR_CHAT_NOT_ENOUGH_GOLD_TO_BUY, itemLink)
     end
 end
 
 function Repair.OnStoreOpened()
     local settings = GetSettings()
+    local spent = {}
     if settings.merchant.enabled and CanStoreRepair() then
-        RepairWithGold(settings.merchant)
+        spent[CURT_MONEY] = RepairWithGold(settings.merchant)
     end
     local shopping = settings.shopping
     if not shopping.enabled then return end
+    -- an item can be a preset and on the list: bought once, up to the bigger amount
+    local wanted = {}
+    for itemId, entry in pairs(shopping.items) do wanted[itemId] = entry.amount end
     for _, preset in ipairs(Repair.PRESETS) do
         local presetSettings = shopping.presets[preset.key]
         if presetSettings.enabled and presetSettings.amount > 0 then
-            BuyUpTo(preset.itemId, presetSettings.amount, shopping.allowAlliancePoints)
+            BuyUpTo(preset.itemId, zo_max(presetSettings.amount, wanted[preset.itemId] or 0), shopping.allowAlliancePoints, spent)
+            wanted[preset.itemId] = nil
         end
     end
-    for itemId, entry in pairs(shopping.items) do
-        BuyUpTo(itemId, entry.amount, shopping.allowAlliancePoints)
+    for itemId, amount in pairs(wanted) do
+        BuyUpTo(itemId, amount, shopping.allowAlliancePoints, spent)
     end
 end
 

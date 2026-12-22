@@ -71,9 +71,12 @@ end
 local function LearnBuff(buffKey, usedAt)
     local chosen = GetChosenBuffs()[buffKey]
     if not chosen then return end
+    if chosen.abilityId and GetBuffSecondsLeft(chosen.abilityId) then return end -- known already and active
+    local other = GetChosenBuffs()[buffKey == Consume.BUFF_FOOD and Consume.BUFF_EFFECT or Consume.BUFF_FOOD]
     for buffIndex = 1, GetNumBuffs("player") do
         local _, timeStarted, timeEnding, _, _, _, _, _, _, _, abilityId = GetUnitBuffInfo("player", buffIndex)
-        if timeStarted >= usedAt - 1 and timeEnding - timeStarted >= LONG_BUFF_SECONDS then
+        if timeStarted >= usedAt - 1 and timeEnding - timeStarted >= LONG_BUFF_SECONDS
+                and not (other and other.abilityId == abilityId) then
             chosen.abilityId = abilityId
             chosen.isLearning = nil
             return
@@ -103,6 +106,7 @@ local function UseChosenItem(buffKey)
     return true
 end
 
+-- Returns true when an item was used
 local function CheckBuff(buffKey)
     local settings = GetSettings()[buffKey]
     local chosen = GetChosenBuffs()[buffKey]
@@ -111,12 +115,13 @@ local function CheckBuff(buffKey)
         -- not learned yet: use the item once to see which buff it gives; never again until that worked
         if not chosen.isLearning and UseChosenItem(buffKey) then
             chosen.isLearning = true
+            return true
         end
         return
     end
     local secondsLeft = GetBuffSecondsLeft(chosen.abilityId)
     if secondsLeft == nil or secondsLeft <= settings.secondsBefore then
-        UseChosenItem(buffKey)
+        return UseChosenItem(buffKey)
     end
 end
 
@@ -225,8 +230,8 @@ end
 
 local function Check()
     if not CanActNow() then return end
-    CheckBuff(Consume.BUFF_FOOD)
-    CheckBuff(Consume.BUFF_EFFECT)
+    -- one item per check: with two new buffs at once it would not be clear which item gives which
+    if not CheckBuff(Consume.BUFF_FOOD) then CheckBuff(Consume.BUFF_EFFECT) end
 end
 
 local function OnCombatState(_, inCombat)

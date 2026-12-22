@@ -81,14 +81,21 @@ local function IsJunkByRules(item, rules)
     return rules.sellToMerchant and item.isSellToMerchant
 end
 
--- item: facts from Junk.GetItemFacts. settings: Junk settings. stolenSettings: Stolen settings.
--- Returns Junk.ACTION_JUNK, Junk.ACTION_DESTROY or nil.
+-- The player chose "Destroy" for this kind of stolen item (Stolen items section)
+local function IsStolenDestroyChosen(item, settings, stolenSettings)
+    return item.isStolen and settings.rules.enabled
+            and UA.Stolen.GetAction(item, stolenSettings, settings.rules) == UA.Stolen.ACTION_DESTROY
+end
+
 -- "Destroy cheap junk": should this item, marked as junk (by a rule, the permanent list, by hand or by another
 -- add-on), be destroyed? Value = merchant price of the whole stack, as the inventory shows it.
 function Junk.ShouldDestroyJunk(item, settings, stolenSettings)
     if item.kind == nil or item.isCrown or ItemKinds.LAUNDER_ONLY[item.kind] or item.isLocked or item.isProtected then return false end
+    if item.isCompanion then return false end -- "Mark as junk" keeps them for selling; "Destroy" is a choice of its own
     if ItemKinds.IsQuestProtected(item, settings.questProtection) then return false end
     if item.isStolen and not stolenSettings.enabled then return false end
+    -- the choice for this kind of stolen item counts for junk too, whatever marked it, without the price limits
+    if IsStolenDestroyChosen(item, settings, stolenSettings) then return true end
     local destroy = item.isStolen and stolenSettings.destroy or settings.destroy
     return destroy.enabled and item.sellValue <= destroy.maxValue and item.quality <= destroy.maxQuality
 end
@@ -112,23 +119,27 @@ local function ShouldDestroyStolenGear(item, settings, stolen, action)
             item.quality == ITEM_DISPLAY_QUALITY_TRASH and ITEM_DISPLAY_QUALITY_NORMAL or item.quality)
 end
 
+-- item: facts from Junk.GetItemFacts. settings: Junk settings. stolenSettings: Stolen settings.
+-- Returns Junk.ACTION_JUNK, Junk.ACTION_DESTROY or nil.
 function Junk.Evaluate(item, settings, stolenSettings)
+    local isListed = item.isPermanentJunk and settings.permanent.enabled
     if item.kind == nil or item.isCrown then return nil end -- items that are never touched (Wabbajack, Crown Store items)
     if ItemKinds.LAUNDER_ONLY[item.kind] then return nil end -- e.g. Wondrous Nowhere Keys: at most laundered
     if item.isCrafted or item.isLocked or item.isProtected then return nil end
     -- items taken from the bank, mail or guild store, or bought: only the player's own permanent junk list applies
-    if item.isFromExcludedSource and not item.isPermanentJunk then return nil end
+    if item.isFromExcludedSource and not isListed then return nil end
 
     if item.isCompanion then
         local companion = settings.companion
         if companion.action ~= Junk.ACTION_NONE and item.quality <= companion.quality then
             return companion.action
         end
-        return nil
+        return isListed and Junk.ACTION_JUNK or nil
     end
-    if item.isPermanentJunk and settings.permanent.enabled then
+    if isListed then
         return Junk.ShouldDestroyJunk(item, settings, stolenSettings) and Junk.ACTION_DESTROY or Junk.ACTION_JUNK
     end
+    if item.isResearchReserved then return nil end -- waits for its research (Trait research section)
     if not settings.rules.enabled then return nil end
     if ItemKinds.IsQuestProtected(item, settings.questProtection) then return nil end
 
@@ -205,6 +216,7 @@ function Junk.GetItemFacts(bagId, slotIndex)
                 GetItemLinkEquipType(itemLink)) and item.canMarkGear
     end
     item.kind = ItemKinds.GetKind(item)
+    item.isResearchReserved = item.gearType ~= nil and UA.Research.IsReserved(bagId, slotIndex)
     return item, itemLink
 end
 
@@ -227,14 +239,94 @@ function Junk.PrintStatus(itemId)
     if not found then Utils.PrintAlways(SI_ULTRAASSISTANT_JUNK_NOT_FOUND, itemId) end
 end
 
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Companion junk
+-- The game has no junk flag for companion items (its own "Mark as junk" entry is missing for them too), so Ultra
+-- Assistant remembers the copies itself, per character. The inventory shows them on the Junk tab, and they are sold
+-- together with the other junk.
+
+local function GetCompanionJunk()
+    local data = UA.characterData
+    data.companionJunk = data.companionJunk or {}
+    return data.companionJunk
+end
+
+function Junk.IsCompanionItem(bagId, slotIndex)
+    return GetItemActorCategory(bagId, slotIndex) == GAMEPLAY_ACTOR_CATEGORY_COMPANION
+end
+
+function Junk.IsCompanionJunk(bagId, slotIndex)
+    if bagId ~= BAG_BACKPACK or next(GetCompanionJunk()) == nil then return false end
+    if GetItemId(bagId, slotIndex) == 0 or not Junk.IsCompanionItem(bagId, slotIndex) then return false end
+    local key = Utils.GetUniqueKey(bagId, slotIndex)
+    return key ~= nil and GetCompanionJunk()[key] == true
+end
+
+-- Junk of any kind: the game's own flag or companion junk
+function Junk.IsJunk(bagId, slotIndex)
+    return IsItemJunk(bagId, slotIndex) or Junk.IsCompanionJunk(bagId, slotIndex)
+end
+
+local function RefreshBackpackList()
+    if PLAYER_INVENTORY then PLAYER_INVENTORY:UpdateList(INVENTORY_BACKPACK) end
+end
+
+function Junk.SetCompanionJunk(slotIndex, isJunk)
+    local key = Utils.GetUniqueKey(BAG_BACKPACK, slotIndex)
+    if not key or not Junk.IsCompanionItem(BAG_BACKPACK, slotIndex) then return false end
+    GetCompanionJunk()[key] = isJunk and true or nil
+    local slotData = SHARED_INVENTORY:GenerateSingleSlotData(BAG_BACKPACK, slotIndex)
+    if slotData then slotData.isJunk = isJunk end
+    RefreshBackpackList()
+    return true
+end
+
+-- A copy that left the backpack (equipped by a companion, banked, sold) is no junk any more when it comes back.
+local function ForgetMissingCompanionJunk()
+    local companionJunk, present = GetCompanionJunk(), {}
+    Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
+        local key = GetItemId(BAG_BACKPACK, slotIndex) ~= 0 and Utils.GetUniqueKey(BAG_BACKPACK, slotIndex)
+        if key then present[key] = true end
+    end)
+    for key in pairs(companionJunk) do
+        if not present[key] then companionJunk[key] = nil end
+    end
+end
+
+-- The game rebuilds the data of a slot after every change; its Junk tab only looks at slotData.isJunk.
+local function HookCompanionJunkTab()
+    SecurePostHook(SHARED_INVENTORY, "HandleSlotCreationOrUpdate", function(_, bagCache, bagId, slotIndex)
+        local slotData = bagId == BAG_BACKPACK and bagCache[slotIndex]
+        if slotData and Junk.IsCompanionJunk(bagId, slotIndex) then slotData.isJunk = true end
+    end)
+end
+
 -- Actions
 
 local function MarkAsJunk(bagId, slotIndex, itemLink)
+    if Junk.IsCompanionItem(bagId, slotIndex) then
+        if bagId ~= BAG_BACKPACK or Junk.IsCompanionJunk(bagId, slotIndex) or UA.FCOIS.IsSellLocked(bagId, slotIndex)
+                or IsItemPlayerLocked(bagId, slotIndex) then return end
+        if Junk.SetCompanionJunk(slotIndex, true) and GetSettings().chat.showMarked then
+            Utils.Print(SI_ULTRAASSISTANT_JUNK_CHAT_MARKED, itemLink)
+        end
+        return
+    end
     if IsItemJunk(bagId, slotIndex) or not CanItemBeMarkedAsJunk(bagId, slotIndex) then return end
     SetItemIsJunk(bagId, slotIndex, true)
     if GetSettings().chat.showMarked then
         Utils.Print(SI_ULTRAASSISTANT_JUNK_CHAT_MARKED, itemLink)
     end
+end
+
+-- Button in the settings: the companion rule for what is in the backpack already ("New companion items" skips it)
+function Junk.MarkCompanionItemsInBackpack()
+    if GetSettings().companion.action ~= Junk.ACTION_JUNK then return end
+    Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
+        if GetItemId(BAG_BACKPACK, slotIndex) == 0 or not Junk.IsCompanionItem(BAG_BACKPACK, slotIndex) then return end
+        local item, link = Junk.GetItemFacts(BAG_BACKPACK, slotIndex)
+        if Junk.Evaluate(item, GetSettings(), UA.settings.Stolen) == Junk.ACTION_JUNK then MarkAsJunk(BAG_BACKPACK, slotIndex, link) end
+    end)
 end
 
 -- Destroys a whole slot unless the item is locked or protected by FCO ItemSaver. Returns true when destroyed.
@@ -243,12 +335,15 @@ function Junk.IsCrownItem(bagId, slotIndex)
     return IsItemFromCrownStore(bagId, slotIndex) or IsItemFromCrownCrate(bagId, slotIndex)
 end
 
+local lastDestroySlot, lastDestroyTime -- DestroyItem is asynchronous: two rules must not destroy one slot twice
+
 function Junk.DestroySlot(bagId, slotIndex)
     if IsItemPlayerLocked(bagId, slotIndex) or UA.FCOIS.IsDestroyLocked(bagId, slotIndex) or Junk.IsCrownItem(bagId, slotIndex) then
         return false
     end
     local itemLink = Utils.GetItemLink(bagId, slotIndex)
     local quantity = GetSlotStackSize(bagId, slotIndex)
+    if bagId == BAG_BACKPACK then lastDestroySlot, lastDestroyTime = slotIndex, GetFrameTimeMilliseconds() end
     DestroyItem(bagId, slotIndex)
     if bagId == BAG_BACKPACK then
         Utils.Print(SI_ULTRAASSISTANT_JUNK_CHAT_DESTROYED, quantity, itemLink)
@@ -293,6 +388,8 @@ function Junk.ApplyStolenGearRule(slot, link)
 end
 
 local function OnInventoryUpdate(_, bagId, slotIndex, isNew, _, _, stackChange)
+    UA.Research.Invalidate()
+    if next(GetCompanionJunk()) then Events.CallLater("JunkCompanionForget", 1000, ForgetMissingCompanionJunk) end
     -- the slot can already be empty again, e.g. when Banking destroyed the item above a rule's amount first
     if GetItemId(bagId, slotIndex) == 0 then return end
     -- Manual theft and auto-loot can both merge into a stolen stack.
@@ -315,6 +412,7 @@ end
 -- Not while a store, bank, mail or guild store is open (selling there must not be disturbed).
 local function DestroyIfCheapJunk(bagId, slotIndex)
     if not IsItemJunk(bagId, slotIndex) or Junk.IsItemFromExcludedSource() then return end
+    if lastDestroySlot == slotIndex and lastDestroyTime == GetFrameTimeMilliseconds() then return end -- just requested
     local item = Junk.GetItemFacts(bagId, slotIndex)
     if Junk.ShouldDestroyJunk(item, GetSettings(), UA.settings.Stolen) then Junk.DestroySlot(bagId, slotIndex) end
 end
@@ -404,9 +502,17 @@ function Junk.TogglePermanentJunkUnderMouse()
     if bagId then Junk.TogglePermanentJunk(bagId, slotIndex) end
 end
 
+-- Companion items only (right-click menu and key)
+function Junk.ToggleCompanionJunk(bagId, slotIndex)
+    if bagId ~= BAG_BACKPACK then return end
+    Junk.SetCompanionJunk(slotIndex, not Junk.IsCompanionJunk(bagId, slotIndex))
+end
+
 function Junk.ToggleJunkUnderMouse()
     local bagId, slotIndex = GetItemUnderMouse()
-    if not bagId or not CanItemBeMarkedAsJunk(bagId, slotIndex) then return end
+    if not bagId then return end
+    if Junk.IsCompanionItem(bagId, slotIndex) then return Junk.ToggleCompanionJunk(bagId, slotIndex) end
+    if not CanItemBeMarkedAsJunk(bagId, slotIndex) then return end
     SetItemIsJunk(bagId, slotIndex, not IsItemJunk(bagId, slotIndex))
 end
 
@@ -458,7 +564,7 @@ end
 -- Sells the given backpack slots one after the other (the server needs a moment between two sales).
 function Junk.SellSlots(slots)
     Utils.RunQueue("JunkSell", slots, SELL_DELAY_MS, function(slotIndex)
-        if IsItemJunk(BAG_BACKPACK, slotIndex) then
+        if Junk.IsJunk(BAG_BACKPACK, slotIndex) then
             SellInventoryItem(BAG_BACKPACK, slotIndex, GetSlotStackSize(BAG_BACKPACK, slotIndex))
         end
     end)
@@ -479,16 +585,31 @@ function Junk.GetSellableJunkSlots(stolen)
     return slots, hasProtectedJunk
 end
 
+-- "Sell all junk" of the game does not know companion junk, so these slots are always sold one by one.
+local function GetSellableCompanionSlots()
+    local slots = {}
+    Utils.ForEachSlot(BAG_BACKPACK, function(slotIndex)
+        if Junk.IsCompanionJunk(BAG_BACKPACK, slotIndex) and not UA.FCOIS.IsSellLocked(BAG_BACKPACK, slotIndex)
+                and not IsItemPlayerLocked(BAG_BACKPACK, slotIndex) then
+            slots[#slots + 1] = slotIndex
+        end
+    end)
+    return slots
+end
+
 function Junk.OnStoreOpened()
     if not GetSettings().sell.merchant then return false end
     local slots, hasProtectedJunk = Junk.GetSellableJunkSlots(false)
-    if #slots == 0 then return false end
+    local companionSlots = GetSellableCompanionSlots()
+    if #slots == 0 and #companionSlots == 0 then return false end
 
     Junk.StartSellSummary()
     if hasProtectedJunk then
+        for _, slotIndex in ipairs(companionSlots) do slots[#slots + 1] = slotIndex end
         Junk.SellSlots(slots)
     else
-        SellAllJunk()
+        if #slots > 0 then SellAllJunk() end
+        if #companionSlots > 0 then Junk.SellSlots(companionSlots) end
     end
     return true
 end
@@ -502,13 +623,21 @@ end
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Setup and settings of older versions
 
+local function IsAnyStolenKindDestroyed()
+    if not UA.settings.Stolen.enabled or not GetSettings().rules.enabled then return false end
+    for kind, action in pairs(UA.settings.Stolen.actions) do
+        if action == UA.Stolen.ACTION_DESTROY and not ItemKinds.LAUNDER_ONLY[kind] then return true end
+    end
+    return false
+end
+
 function Junk.UpdateEventRegistrations()
     -- Gear swaps and gains in existing stolen stacks may lack the new-item flag.
     Events.Register("JunkNewItem", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnInventoryUpdate,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
             REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
     -- "destroy cheap junk" on: any change of a backpack slot (marked as junk by hand, stack grew) is checked
-    local isDestroying = GetSettings().destroy.enabled or UA.settings.Stolen.destroy.enabled
+    local isDestroying = GetSettings().destroy.enabled or UA.settings.Stolen.destroy.enabled or IsAnyStolenKindDestroyed()
     Events.SetRegistered(isDestroying, "JunkCheapCheck", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackSlotChanged,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK,
             REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
@@ -564,6 +693,7 @@ function Junk:Initialize()
         local permanent = GetSettings().permanent
         if permanent.enabled and next(permanent.items) then Utils.ForEachSlot(BAG_BACKPACK, MarkListedArmor) end
     end)
+    HookCompanionJunkTab()
     Junk.UpdateEventRegistrations()
 end
 
@@ -624,7 +754,8 @@ function Junk:BuildMenu(controls)
     local function Add(control) list[#list + 1] = control end
 
     Add(Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_RULES))
-    Add(bind.Checkbox("rules", "enabled", SI_ULTRAASSISTANT_JUNK_RULES_ENABLED, SI_ULTRAASSISTANT_JUNK_RULES_ENABLED_TOOLTIP))
+    Add(bind.Checkbox("rules", "enabled", SI_ULTRAASSISTANT_JUNK_RULES_ENABLED, SI_ULTRAASSISTANT_JUNK_RULES_ENABLED_TOOLTIP,
+            { onChange = Junk.UpdateEventRegistrations }))
     Add(Menu.Description(SI_ULTRAASSISTANT_JUNK_RULES_DESCRIPTION))
     Add(rules.Checkbox(nil, "trash", SI_ULTRAASSISTANT_JUNK_RULES_TRASH, nil, rulesOff))
     Add(rules.Checkbox(nil, "treasures", SI_ULTRAASSISTANT_JUNK_RULES_TREASURES, nil, rulesOff))
@@ -655,6 +786,8 @@ function Junk:BuildMenu(controls)
     Add(bind.Dropdown("companion", "action", SI_ULTRAASSISTANT_JUNK_COMPANION_ACTION, SI_ULTRAASSISTANT_JUNK_COMPANION_ACTION_TOOLTIP, companionNames, companionValues))
     Add(bind.Dropdown("companion", "quality", SI_ULTRAASSISTANT_JUNK_COMPANION_QUALITY, nil, qualityNames, qualityValues,
             { disabledBy = function() return GetSettings().companion.action == Junk.ACTION_NONE end }))
+    Add({ type = "button", name = GetString(SI_ULTRAASSISTANT_JUNK_COMPANION_APPLY), tooltip = GetString(SI_ULTRAASSISTANT_JUNK_COMPANION_APPLY_TOOLTIP),
+          func = Junk.MarkCompanionItemsInBackpack, disabled = function() return GetSettings().companion.action ~= Junk.ACTION_JUNK end, width = "half" })
 
     Add(Menu.Header(SI_ULTRAASSISTANT_JUNK_HEADER_PERMANENT))
     Add(Menu.Description(SI_ULTRAASSISTANT_JUNK_PERMANENT_DESCRIPTION))

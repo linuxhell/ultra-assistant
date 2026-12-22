@@ -299,8 +299,10 @@ local function IsFishingQuestActive()
     return false
 end
 
+local hideBookUntil = 0
 local function HideMotifBook()
     Events.Unregister("LootHideBook", EVENT_SHOW_BOOK)
+    if GetFrameTimeMilliseconds() > hideBookUntil then return end -- a book the player opened later
     SCENE_MANAGER:ShowBaseScene()
 end
 
@@ -322,6 +324,7 @@ local function RunEntry(entry)
         if Loot.IsKnown(itemLink, GetLearnKindOfLink(itemLink)) then return end
         if GetItemType(bagId, slotIndex) == ITEMTYPE_RACIAL_STYLE_MOTIF then
             Events.Register("LootHideBook", EVENT_SHOW_BOOK, HideMotifBook)
+            hideBookUntil = GetFrameTimeMilliseconds() + 3000
         end
         if Utils.UseItem(bagId, slotIndex) then Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_LEARNED, itemLink) end
     elseif entry.action == "fillet" then
@@ -341,14 +344,17 @@ local function RunEntry(entry)
 end
 
 ProcessQueue = function()
-    local entry = queue[1]
-    if not entry then
+    if #queue == 0 then
         EVENT_MANAGER:UnregisterForUpdate(UA.name .. "_LootQueue")
         return
     end
-    if not CanUseItemsNow(entry.action) then return end -- try again next tick
-    table.remove(queue, 1)
-    RunEntry(entry)
+    -- the first entry that is possible now: e.g. fragments cannot be combined in Cyrodiil, but learning works there
+    for index, entry in ipairs(queue) do
+        if CanUseItemsNow(entry.action) then
+            table.remove(queue, index)
+            return RunEntry(entry)
+        end
+    end
 end
 
 local function Enqueue(bagId, slotIndex, action)
@@ -374,7 +380,9 @@ local function HandleLearnable(bagId, slotIndex, itemLink, learnKind)
     local isKnown = Loot.IsKnown(itemLink, learnKind)
     if isKnown then
         local isNeededElsewhere = settings.junkKnown.keepForOtherCharacters and UA.CharacterKnowledge.IsNeededByAnotherCharacter(itemLink)
-        if settings.junkKnown[learnKind] and not isNeededElsewhere and CanItemBeMarkedAsJunk(bagId, slotIndex) and not IsItemJunk(bagId, slotIndex)
+        -- bought, mailed or withdrawn items are there on purpose (the junk rules skip them as well)
+        if settings.junkKnown[learnKind] and not isNeededElsewhere and not UA.Junk.IsItemFromExcludedSource()
+                and not UA.Junk.IsCrownItem(bagId, slotIndex) and CanItemBeMarkedAsJunk(bagId, slotIndex) and not IsItemJunk(bagId, slotIndex)
                 and not IsItemPlayerLocked(bagId, slotIndex) and not UA.FCOIS.IsSellLocked(bagId, slotIndex) then
             SetItemIsJunk(bagId, slotIndex, true)
             Utils.Print(SI_ULTRAASSISTANT_LOOT_CHAT_KNOWN_JUNK, itemLink)

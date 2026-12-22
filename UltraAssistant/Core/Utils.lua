@@ -53,6 +53,13 @@ function Utils.ForEachSlot(bagId, callback)
     end
 end
 
+-- Text key of this very copy of an item (stays the same between sessions), or nil
+function Utils.GetUniqueKey(bagId, slotIndex)
+    local uniqueId = GetItemUniqueId(bagId, slotIndex)
+    local key = uniqueId and Id64ToString(uniqueId)
+    if key and key ~= "0" then return key end
+end
+
 -- Total amount of an item (by item id) in a bag.
 function Utils.CountItemId(bagId, itemId)
     local count = 0

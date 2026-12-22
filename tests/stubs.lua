@@ -624,7 +624,7 @@ function ZO_ScrollList_RefreshVisible(listView) record("RefreshVisible", listVie
 function T.NewTexture()
     local t = { hidden = false }
     local function noop() end
-    for _, m in ipairs({ "SetDrawLayer", "ClearAnchors", "SetAnchor", "SetDimensions", "SetTexture" }) do
+    for _, m in ipairs({ "SetDrawLayer", "ClearAnchors", "SetAnchor", "SetDimensions", "SetTexture", "SetColor" }) do
         t[m] = function(self, ...) self[m .. "Args"] = { ... } end
     end
     function t:SetHidden(hidden) self.hidden = hidden end
@@ -691,7 +691,12 @@ protected("RequestEquipItem", function(bagId, slotIndex, wornBag, equipSlot) rec
 protected("SelectSlotItem", function(bagId, slotIndex, actionSlot) record("SelectSlotItem", bagId, slotIndex, actionSlot)
     T.quickslots[actionSlot] = T.bags[bagId][slotIndex] end)
 protected("BindItem", function(bagId, slotIndex) record("BindItem", bagId, slotIndex); slot(bagId, slotIndex).bound = true end)
-protected("ResearchSmithingTrait", function(bagId, slotIndex) record("ResearchSmithingTrait", bagId, slotIndex) end)
+protected("ResearchSmithingTrait", function(bagId, slotIndex)
+    record("ResearchSmithingTrait", bagId, slotIndex)
+    if T.refuseResearch then return end
+    T.bags[bagId][slotIndex] = nil
+    T.Fire(EVENT_SMITHING_TRAIT_RESEARCH_STARTED)
+end)
 local originalIsProtected = IsProtectedFunction
 function IsProtectedFunction(name) return originalIsProtected(name) or rawget(_G, "T_" .. name) ~= nil end
 
@@ -728,7 +733,8 @@ T.research = {}      -- [craftingType] = { maxSlots, lines = { { name, traits = 
 function GetMaxSimultaneousSmithingResearch(craftingType) return T.research[craftingType] and T.research[craftingType].maxSlots or 0 end
 function GetNumSmithingResearchLines(craftingType) return T.research[craftingType] and #T.research[craftingType].lines or 0 end
 function GetSmithingResearchLineInfo(craftingType, lineIndex)
-    local line = T.research[craftingType].lines[lineIndex]
+    local line = T.research[craftingType] and T.research[craftingType].lines[lineIndex]
+    if not line then return "", "", 0, 0 end
     return line.name, "icon", #line.traits, 0
 end
 function GetSmithingResearchLineTraitInfo(craftingType, lineIndex, traitIndex)
@@ -799,3 +805,43 @@ const("QUEST_TYPE_CRAFTING")
 T.craftingMode = 0
 function GetCraftingInteractionMode() return T.craftingMode end
 const("CRAFTING_INTERACTION_MODE_UNIVERSAL_DECONSTRUCTION")
+
+-- trait research, companion junk, marks on store rows -----------------------------------------------------------------------
+for _, name in ipairs({
+    "ARMORTYPE_MEDIUM", "EQUIP_TYPE_OFF_HAND",
+    "EVENT_SMITHING_TRAIT_RESEARCH_STARTED", "EVENT_SMITHING_TRAIT_RESEARCH_COMPLETED", "EVENT_SMITHING_TRAIT_RESEARCH_CANCELED",
+    "WEAPONTYPE_NONE", "WEAPONTYPE_AXE", "WEAPONTYPE_HAMMER", "WEAPONTYPE_SWORD", "WEAPONTYPE_TWO_HANDED_AXE",
+    "WEAPONTYPE_TWO_HANDED_HAMMER", "WEAPONTYPE_TWO_HANDED_SWORD", "WEAPONTYPE_DAGGER", "WEAPONTYPE_BOW", "WEAPONTYPE_FIRE_STAFF",
+    "WEAPONTYPE_FROST_STAFF", "WEAPONTYPE_LIGHTNING_STAFF", "WEAPONTYPE_HEALING_STAFF", "WEAPONTYPE_SHIELD",
+    "ITEM_TRAIT_TYPE_WEAPON_POWERED", "ITEM_TRAIT_TYPE_WEAPON_CHARGED", "ITEM_TRAIT_TYPE_WEAPON_PRECISE", "ITEM_TRAIT_TYPE_WEAPON_INFUSED",
+    "ITEM_TRAIT_TYPE_WEAPON_DEFENDING", "ITEM_TRAIT_TYPE_WEAPON_TRAINING", "ITEM_TRAIT_TYPE_WEAPON_SHARPENED",
+    "ITEM_TRAIT_TYPE_WEAPON_DECISIVE", "ITEM_TRAIT_TYPE_WEAPON_NIRNHONED",
+    "ITEM_TRAIT_TYPE_ARMOR_STURDY", "ITEM_TRAIT_TYPE_ARMOR_IMPENETRABLE", "ITEM_TRAIT_TYPE_ARMOR_REINFORCED", "ITEM_TRAIT_TYPE_ARMOR_WELL_FITTED",
+    "ITEM_TRAIT_TYPE_ARMOR_TRAINING", "ITEM_TRAIT_TYPE_ARMOR_INFUSED", "ITEM_TRAIT_TYPE_ARMOR_PROSPEROUS", "ITEM_TRAIT_TYPE_ARMOR_DIVINES",
+    "ITEM_TRAIT_TYPE_ARMOR_NIRNHONED",
+    "ITEM_TRAIT_TYPE_JEWELRY_ARCANE", "ITEM_TRAIT_TYPE_JEWELRY_HEALTHY", "ITEM_TRAIT_TYPE_JEWELRY_ROBUST", "ITEM_TRAIT_TYPE_JEWELRY_TRIUNE",
+    "ITEM_TRAIT_TYPE_JEWELRY_INFUSED", "ITEM_TRAIT_TYPE_JEWELRY_PROTECTIVE", "ITEM_TRAIT_TYPE_JEWELRY_SWIFT", "ITEM_TRAIT_TYPE_JEWELRY_HARMONY",
+    "ITEM_TRAIT_TYPE_JEWELRY_BLOODTHIRSTY",
+}) do if rawget(_G, name) == nil then const(name) end end
+for _, name in ipairs({ "TOPLEFT", "BOTTOMLEFT" }) do if rawget(_G, name) == nil then const(name) end end
+ZO_CreateStringId("SI_CHECK_BUTTON_ON", "On")
+ZO_CreateStringId("SI_CHECK_BUTTON_OFF", "Off")
+function GetItemActorCategory(bagId, slotIndex) return GetItemLinkActorCategory(GetItemLink(bagId, slotIndex)) end
+function GetItemInstanceId(bagId, slotIndex) local s = slot(bagId, slotIndex); return s and (s.instanceId or s.uid or s.itemId) end
+function GetItemLinkWeaponType(link) return linkItem(link).weaponType or WEAPONTYPE_NONE end
+function IsItemInArmory() return false end
+function IsAwaitingCraftingProcessResponse() return T.crafting or false end
+function GetTradingHouseSearchResultItemLink(index) return T.searchResults[index] end
+SHARED_INVENTORY = { cache = {} }
+function SHARED_INVENTORY:HandleSlotCreationOrUpdate(bagCache, bagId, slotIndex)
+    bagCache[slotIndex] = slot(bagId, slotIndex) and { bagId = bagId, slotIndex = slotIndex, isJunk = IsItemJunk(bagId, slotIndex) } or nil
+end
+function SHARED_INVENTORY:GenerateSingleSlotData(bagId, slotIndex)
+    self.cache[bagId] = self.cache[bagId] or {}
+    if not self.cache[bagId][slotIndex] then self:HandleSlotCreationOrUpdate(self.cache[bagId], bagId, slotIndex) end
+    return self.cache[bagId][slotIndex]
+end
+function PLAYER_INVENTORY:UpdateList(inventoryType) record("UpdateList", inventoryType) end
+T.inventoryDataTypes.store, T.inventoryDataTypes.search = { setupCallback = function() end }, { setupCallback = function() end }
+STORE_WINDOW = { list = { inventoryType = "store" } }
+TRADING_HOUSE = { RunInitialSetup = function(self) self.searchResultsList = { inventoryType = "search" } end }

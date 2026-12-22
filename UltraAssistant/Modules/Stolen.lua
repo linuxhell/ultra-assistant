@@ -134,16 +134,24 @@ local function OnFenceOpened(_, canSell, canLaunder)
 
     local slots = (canSell and fence.sell) and UA.Junk.GetSellableJunkSlots(true) or {}
     local totalSells, usedSells = GetFenceSellTransactionInfo()
+    -- the limit counts single items, not stacks: of the last stack only the part that still fits is sold
     local remainingSells = totalSells - usedSells
-    if #slots > remainingSells then
-        for index = #slots, remainingSells + 1, -1 do slots[index] = nil end
-        Utils.Print(SI_ULTRAASSISTANT_STOLEN_CHAT_SELL_LIMIT)
+    local sales, isLimited = {}, false
+    for _, slotIndex in ipairs(slots) do
+        local stack = GetSlotStackSize(BAG_BACKPACK, slotIndex)
+        local quantity = zo_min(stack, remainingSells)
+        if quantity < stack then isLimited = true end
+        if quantity > 0 then
+            sales[#sales + 1] = { slotIndex = slotIndex, quantity = quantity }
+            remainingSells = remainingSells - quantity
+        end
     end
-    if #slots > 0 then
+    if isLimited then Utils.Print(SI_ULTRAASSISTANT_STOLEN_CHAT_SELL_LIMIT) end
+    if #sales > 0 then
         UA.Junk.StartSellSummary()
-        Utils.RunQueue("JunkSell", slots, SELL_DELAY_MS, function(slotIndex)
-            if IsItemJunk(BAG_BACKPACK, slotIndex) then
-                SellInventoryItem(BAG_BACKPACK, slotIndex, GetSlotStackSize(BAG_BACKPACK, slotIndex))
+        Utils.RunQueue("JunkSell", sales, SELL_DELAY_MS, function(sale)
+            if IsItemJunk(BAG_BACKPACK, sale.slotIndex) then
+                SellInventoryItem(BAG_BACKPACK, sale.slotIndex, zo_min(sale.quantity, GetSlotStackSize(BAG_BACKPACK, sale.slotIndex)))
             end
         end, function() Launder(canLaunder) end)
     else
@@ -213,19 +221,25 @@ function Stolen:BuildMenu(controls)
     local list = {
         Menu.Header(SI_ULTRAASSISTANT_STOLEN_HEADER),
         Menu.Description(SI_ULTRAASSISTANT_STOLEN_DESCRIPTION),
-        bind.Checkbox(nil, "enabled", SI_ULTRAASSISTANT_STOLEN_ENABLED, nil, { onChange = Stolen.UpdateEventRegistrations }),
+        bind.Checkbox(nil, "enabled", SI_ULTRAASSISTANT_STOLEN_ENABLED, nil,
+                { onChange = function()
+                    Stolen.UpdateEventRegistrations()
+                    UA.Junk.UpdateEventRegistrations()
+                end }),
         bind.Checkbox(nil, "useClothingRules", SI_ULTRAASSISTANT_STOLEN_CLOTHING, SI_ULTRAASSISTANT_STOLEN_CLOTHING_TOOLTIP, isOff),
         bind.Checkbox(nil, "useNormalGearRules", SI_ULTRAASSISTANT_STOLEN_NORMAL_GEAR, SI_ULTRAASSISTANT_STOLEN_NORMAL_GEAR_TOOLTIP, isOff),
         Menu.Header(SI_ULTRAASSISTANT_STOLEN_HEADER_ACTIONS),
         Menu.Description(SI_ULTRAASSISTANT_STOLEN_ACTIONS_DESCRIPTION),
     }
+    -- choosing "Destroy" also applies to stolen junk of that kind already in the backpack
+    local actionOptions = { disabledBy = isOff.disabledBy, onChange = UA.Junk.DestroyCheapJunkSoon }
     local launderOnlyNames, launderOnlyValues = { actionNames[1], actionNames[2] }, { actionValues[1], actionValues[2] }
     for _, entry in ipairs(ItemKinds.ORDER) do
         if ItemKinds.LAUNDER_ONLY[entry[1]] then
             list[#list + 1] = bind.Dropdown("actions", entry[1], entry[2], SI_ULTRAASSISTANT_STOLEN_LAUNDER_ONLY_TOOLTIP,
                     launderOnlyNames, launderOnlyValues, isOff)
         else
-            list[#list + 1] = bind.Dropdown("actions", entry[1], entry[2], nil, actionNames, actionValues, isOff)
+            list[#list + 1] = bind.Dropdown("actions", entry[1], entry[2], SI_ULTRAASSISTANT_STOLEN_ACTION_TOOLTIP, actionNames, actionValues, actionOptions)
         end
     end
     list[#list + 1] = bind.QualityDropdown(nil, "glyphs", SI_ULTRAASSISTANT_STOLEN_GLYPHS, SI_ULTRAASSISTANT_STOLEN_GLYPHS_TOOLTIP, isOff)

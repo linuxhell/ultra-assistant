@@ -87,7 +87,7 @@ Since version 2.2.0 every Personal Assistant feature on this list is in Ultra As
 ## Crafting stations
 | Feature | Status |
 |---|---|
-| Research traits (free slots only, busy lines skipped, sets optional) | ✅ 2.2 |
+| Research traits (free slots only, busy lines skipped, sets optional, traits per item type) | ✅ 2.2 / 3.3 |
 | Refine raw materials (backpack and craft bag) | ✅ 2.2 |
 | Deconstruct weapons / armor / jewelry with the quality × trait grid and value slider | ➕ 2.2 |
 | Deconstruct glyphs by quality, ornate, intricate; keep sets, researchable, uncollected, crafted; junk and bank optional | ✅ 2.2 |

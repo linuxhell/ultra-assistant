@@ -2,16 +2,15 @@ local UA = UltraAssistant
 local Utils, Events, ItemKinds = UA.Utils, UA.Events, UA.ItemKinds
 
 -- Worker (crafting stations)
---   research: starts researching traits you do not know, as long as research slots are free
 --   refine:   refines raw materials (backpack and craft bag)
 --   deconstruct: weapons / armor / jewelry by the same quality x trait grid as junk, glyphs by quality
+--   research: after that, starts the research of the items chosen by the Research module
 --   then leaves the station, if wanted
 local QUALITY_OFF = -1
 
 local Worker = UA:RegisterModule({
     name = "Worker",
     defaults = {
-        research = { enabled = false, skipSets = true },
         refine = { enabled = false, craftBag = true },
         deconstruct = {
             enabled = false,
@@ -62,6 +61,7 @@ end
 function Worker.ShouldDeconstruct(item, settings)
     if item.isLocked or item.isDeconstructionProtected then return false end
     if item.isCrafted and settings.keepCrafted then return false end
+    if item.isResearchReserved then return false end -- it will be researched
     if item.isJunk and not settings.includeJunk then return false end
     if IS_GLYPH[item.itemType] then
         return settings.glyphs ~= QUALITY_OFF and item.quality <= settings.glyphs
@@ -74,28 +74,42 @@ end
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Steps at the station, one after the other (each waits for the game to finish the previous one)
 
-local steps, stepIndex = {}, 0
+local steps, stepIndex, hasWorked = {}, 0, false
 local RunNextStep
 
-local function OnStepDone()
+local function StopWaiting()
     Events.Unregister("WorkerCraftCompleted", EVENT_CRAFT_COMPLETED)
+    Events.Unregister("WorkerResearchStarted", EVENT_SMITHING_TRAIT_RESEARCH_STARTED)
+end
+
+local function OnStepDone()
+    StopWaiting()
     Events.CallLater("WorkerNextStep", 300, RunNextStep)
 end
 
+-- The game is still busy (a big deconstruction can take longer than the timeout): wait for it
+local function OnStepTimeout()
+    if IsAwaitingCraftingProcessResponse() then
+        return Events.CallLater("WorkerNextStep", 500, OnStepTimeout)
+    end
+    StopWaiting()
+    RunNextStep()
+end
+
 RunNextStep = function()
+    if IsAwaitingCraftingProcessResponse() then
+        return Events.CallLater("WorkerNextStep", 300, RunNextStep)
+    end
     stepIndex = stepIndex + 1
     local step = steps[stepIndex]
     if not step then
-        if GetSettings().exitStation and stepIndex > 1 then
+        if GetSettings().exitStation and hasWorked then
             Events.CallLater("WorkerExit", 500, function() SCENE_MANAGER:ShowBaseScene() end)
         end
         return
     end
     Events.Register("WorkerCraftCompleted", EVENT_CRAFT_COMPLETED, OnStepDone)
-    Events.CallLater("WorkerNextStep", STEP_TIMEOUT_MS, function()
-        Events.Unregister("WorkerCraftCompleted", EVENT_CRAFT_COMPLETED)
-        RunNextStep()
-    end)
+    Events.CallLater("WorkerNextStep", STEP_TIMEOUT_MS, OnStepTimeout)
     step()
 end
 
@@ -109,67 +123,52 @@ local function GetBagsToUse(includeBank)
 end
 
 -- Research ---------------------------------------------------------------------------------------------------------
+-- Planned only when its turn comes, so it sees the bags as they are after deconstructing.
 
-local function GetResearchLineIndex(craftingType, lineName)
-    for lineIndex = 1, GetNumSmithingResearchLines(craftingType) do
-        if GetSmithingResearchLineInfo(craftingType, lineIndex) == lineName then return lineIndex end
-    end
+-- Crafting writs do not hold it back: it needs no materials and only uses items kept for research. It just takes turns
+-- with an add-on that crafts the writ at the same time.
+
+local RESEARCH_WAIT_MS = 300
+local RESEARCH_MAX_TRIES = 3
+local RESEARCH_MAX_WAITS = 50 -- 15 seconds: the "crafting" flag of another add-on can get stuck
+
+local function IsCraftingBusy()
+    return IsAwaitingCraftingProcessResponse() or (LibLazyCrafting ~= nil and LibLazyCrafting:IsPerformingCraftProcess() == true)
 end
 
-local function GetTraitIndex(craftingType, lineIndex, traitType)
-    local _, _, numTraits = GetSmithingResearchLineInfo(craftingType, lineIndex)
-    for traitIndex = 1, numTraits do
-        if GetSmithingResearchLineTraitInfo(craftingType, lineIndex, traitIndex) == traitType then return traitIndex end
+local function StartResearch(entry, try, waits)
+    if not UA.Research.IsStillPlanned(entry) then return OnStepDone() end
+    if waits < RESEARCH_MAX_WAITS and IsCraftingBusy() then
+        return Events.CallLater("WorkerNextStep", RESEARCH_WAIT_MS, function() StartResearch(entry, try, waits + 1) end)
     end
+    Events.Register("WorkerResearchStarted", EVENT_SMITHING_TRAIT_RESEARCH_STARTED, function()
+        hasWorked = true
+        if GetSettings().chat.show then Utils.Print(SI_ULTRAASSISTANT_WORKER_CHAT_RESEARCH, entry.link) end
+        OnStepDone()
+    end)
+    Events.CallLater("WorkerNextStep", STEP_TIMEOUT_MS, function()
+        if try < RESEARCH_MAX_TRIES then return StartResearch(entry, try + 1, waits) end
+        Utils.Print(SI_ULTRAASSISTANT_WORKER_CHAT_RESEARCH_FAILED, entry.link)
+        OnStepDone()
+    end)
+    CallProtected("ResearchSmithingTrait", entry.bagId, entry.slotIndex)
 end
 
--- Lines that are researching now, and how many research slots are used
-local function GetBusyLines(craftingType)
-    local busy, count = {}, 0
-    for lineIndex = 1, GetNumSmithingResearchLines(craftingType) do
-        local _, _, numTraits = GetSmithingResearchLineInfo(craftingType, lineIndex)
-        for traitIndex = 1, numTraits do
-            local durationSecs = GetSmithingResearchLineTraitTimes(craftingType, lineIndex, traitIndex)
-            if durationSecs then
-                busy[lineIndex] = true
-                count = count + 1
-                break
+local function AddResearchStep(craftingType)
+    steps[#steps + 1] = function()
+        local plan, waiting = UA.Research.GetPlan(craftingType)
+        if GetSettings().chat.show then
+            if waiting.markOnly > 0 then Utils.Print(SI_ULTRAASSISTANT_WORKER_CHAT_RESEARCH_MARK_ONLY, waiting.markOnly) end
+            if waiting.busy > 0 then Utils.Print(SI_ULTRAASSISTANT_WORKER_CHAT_RESEARCH_BUSY, waiting.busy) end
+        end
+        for _, entry in ipairs(plan) do
+            steps[#steps + 1] = function()
+                -- only the start of the research ends this step, not a craft of another add-on
+                Events.Unregister("WorkerCraftCompleted", EVENT_CRAFT_COMPLETED)
+                StartResearch(entry, 1, 0)
             end
         end
-    end
-    return busy, count
-end
-
-local function AddResearchSteps(craftingType)
-    local settings = GetSettings()
-    local busyLines, busyCount = GetBusyLines(craftingType)
-    local freeSlots = GetMaxSimultaneousSmithingResearch(craftingType) - busyCount
-    if freeSlots <= 0 then return end
-
-    for _, bagId in ipairs(GetBagsToUse(true)) do
-        Utils.ForEachSlot(bagId, function(slotIndex)
-            if freeSlots <= 0 then return true end
-            if GetItemTraitInformation(bagId, slotIndex) ~= ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED then return end
-            if IsItemPlayerLocked(bagId, slotIndex) or UA.FCOIS.IsLockedAt("IsResearchLocked", bagId, slotIndex) then return end
-            if settings.research.skipSets and GetItemLinkSetInfo(GetItemLink(bagId, slotIndex)) then return end
-            local itemCraftingType, lineName = GetRearchLineInfoFromRetraitItem(bagId, slotIndex)
-            if itemCraftingType ~= craftingType then return end
-            local lineIndex = GetResearchLineIndex(craftingType, lineName)
-            if not lineIndex or busyLines[lineIndex] then return end
-            local traitIndex = GetTraitIndex(craftingType, lineIndex, GetItemTrait(bagId, slotIndex))
-            if not traitIndex then return end
-            local _, _, isKnown = GetSmithingResearchLineTraitInfo(craftingType, lineIndex, traitIndex)
-            if isKnown then return end
-
-            busyLines[lineIndex] = true
-            freeSlots = freeSlots - 1
-            local itemLink = Utils.GetItemLink(bagId, slotIndex)
-            steps[#steps + 1] = function()
-                CallProtected("ResearchSmithingTrait", bagId, slotIndex)
-                if settings.chat.show then Utils.Print(SI_ULTRAASSISTANT_WORKER_CHAT_RESEARCH, itemLink) end
-                OnStepDone() -- research gives no "craft completed" event
-            end
-        end)
+        OnStepDone()
     end
 end
 
@@ -181,9 +180,14 @@ local function AddMessageStep(entries, chatId)
         for index = first, zo_min(first + MAX_ITEMS_PER_MESSAGE - 1, #entries) do chunk[#chunk + 1] = entries[index] end
         steps[#steps + 1] = function()
             PrepareDeconstructMessage()
-            for _, entry in ipairs(chunk) do AddItemToDeconstructMessage(entry.bagId, entry.slotIndex, entry.quantity) end
+            local count = 0
+            for _, entry in ipairs(chunk) do
+                if AddItemToDeconstructMessage(entry.bagId, entry.slotIndex, entry.quantity) then count = count + 1 end
+            end
+            if count == 0 then return OnStepDone() end
             SendDeconstructMessage()
-            if GetSettings().chat.show then Utils.Print(chatId, #chunk) end
+            hasWorked = true
+            if GetSettings().chat.show then Utils.Print(chatId, count) end
         end
     end
 end
@@ -226,21 +230,26 @@ end
 -- Writ add-ons (Lazy Writ Crafter and others using LibLazyCrafting) craft at the station when it opens; refining and
 -- deconstructing at the same time would get in their way (and could take what the writ needs), so both wait until
 -- no crafting writ is active. Universal deconstruction is no writ station and always works. Research does not craft.
-local function IsWritCraftingTime()
-    if GetCraftingInteractionMode() == CRAFTING_INTERACTION_MODE_UNIVERSAL_DECONSTRUCTION then return false end
+local function IsWritCraftingTime(isUniversal)
+    if isUniversal then return false end
     return Utils.HasCraftingWrit() or (LibLazyCrafting ~= nil and LibLazyCrafting:IsPerformingCraftProcess())
 end
 
 local function OnStationOpened(_, craftingType)
     local settings = GetSettings()
-    steps, stepIndex = {}, 0
-    local isWritTime = IsWritCraftingTime()
-    if SMITHING_TYPES[craftingType] then
-        if settings.research.enabled then AddResearchSteps(craftingType) end
-        if settings.refine.enabled and not isWritTime then AddRefineSteps(craftingType) end
-    end
-    if settings.deconstruct.enabled and not isWritTime and (SMITHING_TYPES[craftingType] or craftingType == CRAFTING_TYPE_ENCHANTING) then
+    steps, stepIndex, hasWorked = {}, 0, false
+    -- universal deconstruction (assistant) has no crafting type of its own, and only deconstructs
+    local isUniversal = GetCraftingInteractionMode() == CRAFTING_INTERACTION_MODE_UNIVERSAL_DECONSTRUCTION
+    local isSmithing = SMITHING_TYPES[craftingType] and not isUniversal
+    local isWritTime = IsWritCraftingTime(isUniversal)
+    if isSmithing and settings.refine.enabled and not isWritTime then AddRefineSteps(craftingType) end
+    if settings.deconstruct.enabled and not isWritTime
+            and (isSmithing or isUniversal or craftingType == CRAFTING_TYPE_ENCHANTING) then
         AddDeconstructSteps(craftingType)
+    end
+    -- research comes last: after the deconstruction, or at once when there is none
+    if isSmithing and UA.Research.IsAutomatic() then
+        AddResearchStep(craftingType)
     end
     if isWritTime and (settings.refine.enabled or settings.deconstruct.enabled) then
         Utils.Print(SI_ULTRAASSISTANT_WORKER_CHAT_WRITS)
@@ -252,7 +261,7 @@ local function OnStationClosed()
     steps, stepIndex = {}, 0
     Events.Cancel("WorkerNextStep")
     Events.Cancel("WorkerExit")
-    Events.Unregister("WorkerCraftCompleted", EVENT_CRAFT_COMPLETED)
+    StopWaiting()
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -260,7 +269,7 @@ end
 
 function Worker.UpdateEventRegistrations()
     local settings = GetSettings()
-    local isOn = settings.research.enabled or settings.refine.enabled or settings.deconstruct.enabled
+    local isOn = UA.Research.IsAutomatic() or settings.refine.enabled or settings.deconstruct.enabled
     Events.SetRegistered(isOn, "WorkerStationOpened", EVENT_CRAFTING_STATION_INTERACT, OnStationOpened)
     Events.SetRegistered(isOn, "WorkerStationClosed", EVENT_END_CRAFTING_STATION_INTERACT, OnStationClosed)
 end
@@ -280,9 +289,6 @@ function Worker:BuildMenu(controls)
     local deconstructOff = { disabledBy = function() return not GetSettings().deconstruct.enabled end }
 
     local list = {
-        Menu.Header(SI_ULTRAASSISTANT_WORKER_HEADER_RESEARCH),
-        bind.Checkbox("research", "enabled", SI_ULTRAASSISTANT_WORKER_RESEARCH_ENABLED, SI_ULTRAASSISTANT_WORKER_RESEARCH_TOOLTIP, updateEvents),
-        bind.Checkbox("research", "skipSets", SI_ULTRAASSISTANT_WORKER_RESEARCH_SKIP_SETS, nil, { disabledBy = "research" }),
         Menu.Header(SI_ULTRAASSISTANT_WORKER_HEADER_REFINE),
         bind.Checkbox("refine", "enabled", SI_ULTRAASSISTANT_WORKER_REFINE_ENABLED, nil, updateEvents),
         bind.Checkbox("refine", "craftBag", SI_ULTRAASSISTANT_WORKER_REFINE_CRAFT_BAG, nil, { disabledBy = "refine" }),

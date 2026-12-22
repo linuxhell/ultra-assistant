@@ -42,7 +42,8 @@ do
     for _, control in ipairs(controls) do topLevel[#topLevel + 1] = control.type .. ":" .. tostring(control.name) end
     local expected = "header:General|description:nil|checkbox:Silent mode|checkbox:Welcome message after logging in|checkbox:/ua home: arrive outside the house"
             .. "|checkbox:Own settings for this character|submenu:Repair|submenu:Shopping|submenu:Junk|submenu:Stolen items & fence|submenu:Banking"
-            .. "|submenu:Food, potions & poisons|submenu:Loot|submenu:Crafting stations|submenu:Import / Export"
+            .. "|submenu:Food, potions & poisons|submenu:Loot|submenu:Trait research|submenu:Trait research: weapons"
+            .. "|submenu:Trait research: armor and shields|submenu:Trait research: jewelry|submenu:Crafting stations|submenu:Import / Export"
     check(table.concat(topLevel, "|") == expected, "top level layout: " .. table.concat(topLevel, "|"))
 
     local count = 0
@@ -1410,23 +1411,23 @@ end
 do
     reset()
     local worker = UA.settings.Worker
-    worker.research.enabled, worker.refine.enabled, worker.deconstruct.enabled, worker.exitStation = true, true, true, true
+    UA.settings.Research.enabled, worker.refine.enabled, worker.deconstruct.enabled, worker.exitStation = true, true, true, true
     worker.deconstruct.gear.weapons.byQuality[2] = "always"
     UA.Worker.UpdateEventRegistrations()
     local BS = CRAFTING_TYPE_BLACKSMITHING
     T.research[BS] = { maxSlots = 2, lines = {
-        { name = "Axe", traits = { { traitType = 11, known = false }, { traitType = 12, known = false, busy = true } } },
-        { name = "Sword", traits = { { traitType = 11, known = false }, { traitType = 12, known = true } } },
-        { name = "Mace", traits = { { traitType = 11, known = false } } },
+        { name = "Axe", traits = { { traitType = ITEM_TRAIT_TYPE_WEAPON_POWERED, known = false }, { traitType = 12, known = false, busy = true } } },
+        { name = "Mace", traits = { { traitType = ITEM_TRAIT_TYPE_WEAPON_POWERED, known = false }, { traitType = 12, known = true } } },
+        { name = "Sword", traits = { { traitType = ITEM_TRAIT_TYPE_WEAPON_POWERED, known = false } } },
     } }
     local function weapon(slotIndex, changes)
         local item = { itemType = ITEMTYPE_WEAPON, craftingType = BS, quality = 2, itemId = 9500 + slotIndex }
         for k, v in pairs(changes or {}) do item[k] = v end
         T.Put(BAG_BACKPACK, slotIndex, item)
     end
-    weapon(1, { trait = ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED, researchLine = "Axe", traitType = 11 }) -- Axe is busy
-    weapon(2, { trait = ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED, researchLine = "Sword", traitType = 11 })
-    weapon(3, { trait = ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED, researchLine = "Mace", traitType = 11 }) -- no free slot left
+    weapon(1, { trait = ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED, weaponType = WEAPONTYPE_AXE, traitType = ITEM_TRAIT_TYPE_WEAPON_POWERED }) -- Axe is busy
+    weapon(2, { trait = ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED, weaponType = WEAPONTYPE_HAMMER, traitType = ITEM_TRAIT_TYPE_WEAPON_POWERED })
+    weapon(3, { trait = ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED, weaponType = WEAPONTYPE_SWORD, traitType = ITEM_TRAIT_TYPE_WEAPON_POWERED }) -- no free slot left
     weapon(4)
     weapon(5, { locked = true })
     weapon(6, { crafted = true })
@@ -1435,20 +1436,22 @@ do
     T.Put(BAG_BACKPACK, 9, { itemType = ITEMTYPE_BLACKSMITHING_RAW_MATERIAL, craftingType = BS, stack = 25, itemId = 9600 })
     T.Put(BAG_BACKPACK, 10, { itemType = ITEMTYPE_BLACKSMITHING_RAW_MATERIAL, craftingType = BS, stack = 5, itemId = 9601 })
     T.Fire(EVENT_CRAFTING_STATION_INTERACT, BS)
-    local research = T.CallsOf("ResearchSmithingTrait")
-    check(#research == 1 and research[1][2] == 2, "research started with the sword (axe busy, one free slot)")
-    T.Fire(EVENT_CRAFT_COMPLETED)
-    T.RunUpdates(3)
     local messages = T.CallsOf("SendDeconstructMessage")
     check(#messages >= 1 and #messages[1][1] == 1 and messages[1][1][1][2] == 9 and messages[1][1][1][3] == 20, "refined 20 of 25 ore")
     T.Fire(EVENT_CRAFT_COMPLETED)
-    T.RunUpdates(3)
+    T.RunUpdates(1)
     messages = T.CallsOf("SendDeconstructMessage")
     local slots = {}
     for _, entry in ipairs(messages[2][1]) do slots[#slots + 1] = entry[2] end
     check(table.concat(slots, ",") == "4", "deconstructed only the plain green weapon: " .. table.concat(slots, ","))
-    T.Fire(EVENT_CRAFT_COMPLETED)
+    T.crafting = true
     T.RunUpdates(5)
+    check(#T.CallsOf("ResearchSmithingTrait") == 0, "research waits until the deconstruction is done")
+    T.crafting = false
+    T.Fire(EVENT_CRAFT_COMPLETED)
+    T.RunUpdates(10)
+    local research = T.CallsOf("ResearchSmithingTrait")
+    check(#research == 1 and research[1][2] == 2, "then research started with the mace (axe busy, one free slot)")
     check(#T.CallsOf("ShowBaseScene") == 1 and T.ChatContains("Deconstructing 1 item(s)"), "left the station when done")
     T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
 
@@ -1463,6 +1466,161 @@ do
     check(not should(itemWith(gear, { isJunk = true })), "junk can be left for selling")
     settings.glyphs = 2
     check(should({ itemType = ITEMTYPE_GLYPH_ARMOR, quality = 2 }) and not should({ itemType = ITEMTYPE_GLYPH_ARMOR, quality = 3 }), "glyphs by quality")
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Trait research: which items are kept, bought items, marks of FCO ItemSaver, station
+
+do
+    local BS, WW, JW = CRAFTING_TYPE_BLACKSMITHING, CRAFTING_TYPE_WOODWORKING, CRAFTING_TYPE_JEWELRYCRAFTING
+    local POWERED, CHARGED, REINFORCED = ITEM_TRAIT_TYPE_WEAPON_POWERED, ITEM_TRAIT_TYPE_WEAPON_CHARGED, ITEM_TRAIT_TYPE_ARMOR_REINFORCED
+    local ARCANE = ITEM_TRAIT_TYPE_JEWELRY_ARCANE
+    local settings, marks
+    local function start()
+        reset()
+        settings = UA.settings.Research
+        settings.enabled = true
+        UA.Research.UpdateEventRegistrations()
+        UA.Worker.UpdateEventRegistrations()
+        T.crafting, T.refuseResearch, T.quests, T.questTypes, T.craftingMode = false, false, {}, {}, 0
+        T.updates = {}
+        UA.characterData.researchPicks, UA.characterData.researchMarks = {}, {}
+        T.research = {}
+        for _, craftingType in ipairs({ BS, WW, JW }) do
+            local lines = {}
+            for index = 1, craftingType == BS and 14 or craftingType == WW and 6 or 2 do
+                lines[index] = { name = "line" .. index, traits = { { traitType = POWERED }, { traitType = CHARGED }, { traitType = REINFORCED }, { traitType = ARCANE } } }
+            end
+            T.research[craftingType] = { maxSlots = 1, lines = lines }
+        end
+        marks = {}
+        FCOIS_CON_ICON_RESEARCH, FCOIS_CON_ICONS_ALL = 3, -1
+        FCOIS = {
+            MarkItem = function(bagId, slotIndex, _, isMarked) marks[GetItemInstanceId(bagId, slotIndex)] = isMarked or nil; return true end,
+            IsMarked = function(bagId, slotIndex, icon) return icon == 3 and marks[GetItemInstanceId(bagId, slotIndex)] == true end,
+        }
+    end
+    local function gear(slotIndex, changes, interaction)
+        local item = { itemType = ITEMTYPE_WEAPON, weaponType = WEAPONTYPE_SWORD, traitType = POWERED, quality = 2, craftingType = BS,
+                       trait = ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED, itemId = 7000 + slotIndex, instanceId = 3000000000 + slotIndex, uid = "u" .. slotIndex }
+        for k, v in pairs(changes or {}) do item[k] = v end
+        T.interaction = interaction or INTERACTION_NONE
+        newItem(slotIndex, item)
+        T.interaction = INTERACTION_NONE
+        UA.Research.UpdateMarks()
+    end
+    local function kept(slotIndex) UA.Research.Invalidate(); return UA.Research.IsReserved(BAG_BACKPACK, slotIndex) end
+    local function open(craftingType) T.Fire(EVENT_CRAFTING_STATION_INTERACT, craftingType or BS); T.RunUpdates(20) end
+    local function researched() return #T.CallsOf("ResearchSmithingTrait") end
+    local shield = { weaponType = WEAPONTYPE_SHIELD, traitType = REINFORCED, craftingType = WW }
+    local function with(base, changes) return itemWith(base, changes) end
+
+    start()
+    gear(1, { quality = 3 })
+    gear(2, { quality = 2 })
+    gear(3, { traitType = CHARGED, quality = 4 })
+    gear(4, { traitType = CHARGED, locked = true })
+    gear(5, { traitType = CHARGED, set = true })
+    check(kept(2) and not kept(1), "lowest quality kept per trait")
+    check(not kept(3) and not kept(4) and not kept(5), "above the quality limit, locked and set items not kept")
+    check(marks[3000000002] and not marks[3000000001], "kept item marked with FCO ItemSaver, the mark moved from the worse one")
+    check(UA.characterData.researchMarks["3000000002"], "big item ids are remembered as text")
+
+    -- every item type has its own traits
+    start()
+    settings.weapons.byType.mace[POWERED] = false
+    gear(1, { weaponType = WEAPONTYPE_HAMMER })
+    gear(2, { weaponType = WEAPONTYPE_BOW, craftingType = WW })
+    gear(3, shield)
+    gear(4, { itemType = ITEMTYPE_ARMOR, weaponType = WEAPONTYPE_NONE, equipType = EQUIP_TYPE_RING, traitType = ARCANE, craftingType = JW })
+    check(not kept(1) and kept(2) and kept(3) and kept(4), "trait off for maces only; bow, shield and ring kept")
+
+    -- bought above the limits: marked, but only researched when chosen
+    start()
+    settings.armor.maxQuality = 1
+    gear(1, with(shield, { quality = 3 }))
+    check(not kept(1), "looted shield above the limit not kept")
+    start()
+    settings.armor.maxQuality = 1
+    gear(1, with(shield, { quality = 3, set = true }), INTERACTION_VENDOR)
+    check(kept(1) and T.ChatContains("Marked for trait research"), "bought shield above the limits marked")
+    open(WW)
+    check(researched() == 0 and T.ChatContains("are only marked"), "not used up, and the station says why")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    settings.bought = "research"
+    open(WW)
+    check(researched() == 1, "used up when chosen")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+
+    -- picked with the right-click menu
+    start()
+    gear(1, { quality = 5 })
+    UA.Research.TogglePick(BAG_BACKPACK, 1)
+    check(kept(1), "picked by hand, whatever the limits say")
+    UA.Research.TogglePick(BAG_BACKPACK, 1)
+    check(not kept(1), "excluded by hand")
+
+    -- station: nothing to deconstruct, writs, refusals
+    start()
+    gear(1)
+    open()
+    check(researched() == 1, "nothing to deconstruct: research at once")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    start()
+    UA.settings.Worker.deconstruct.enabled = true
+    T.quests, T.questTypes = { [1] = 6000 }, { [1] = QUEST_TYPE_CRAFTING }
+    gear(1)
+    open()
+    check(researched() == 1 and #T.CallsOf("SendDeconstructMessage") == 0, "a writ holds back deconstructing, not the research")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    start()
+    gear(1)
+    T.refuseResearch = true
+    open()
+    check(researched() == 3 and T.ChatContains("did not start the research"), "tried three times, then told")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+
+    -- check marks for known traits, also at merchants and in guild stores
+    start()
+    T.research[BS].lines[3].traits[1].known = true
+    T.research[JW].lines[2].traits[4].busy = true
+    T.Put(BAG_BACKPACK, 1, { itemType = ITEMTYPE_WEAPON, weaponType = WEAPONTYPE_SWORD, traitType = POWERED, link = "knownSword" })
+    T.Put(BAG_BACKPACK, 2, { itemType = ITEMTYPE_WEAPON, weaponType = WEAPONTYPE_SWORD, traitType = CHARGED, link = "newSword" })
+    T.Put(BAG_BACKPACK, 3, { itemType = ITEMTYPE_ARMOR, equipType = EQUIP_TYPE_NECK, traitType = ARCANE, link = "busyNecklace" })
+    check(UA.Research.GetTraitState("knownSword") == "known" and UA.Research.GetTraitState("newSword") == "unknown"
+            and UA.Research.GetTraitState("busyNecklace") == "researching", "state of a trait from the link")
+    TRADING_HOUSE:RunInitialSetup()
+    T.searchResults = { "knownSword", "newSword" }
+    local row = T.Control()
+    T.inventoryDataTypes.search.setupCallback(row, { slotIndex = 1 })
+    check(row.ultraAssistantResearchIcon and row.ultraAssistantResearchIcon.hidden == false, "known trait marked in the guild store")
+    T.inventoryDataTypes.search.setupCallback(row, { slotIndex = 2 })
+    check(row.ultraAssistantResearchIcon.hidden == true, "unmarked when the row is reused")
+    settings.enabled = false
+    UA.Research.UpdateEventRegistrations()
+    UA.Worker.UpdateEventRegistrations()
+    reset()
+end
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Companion junk (the game has no junk flag for companion items), stolen items on the permanent list
+
+do
+    reset()
+    local junk = UA.settings.Junk
+    junk.rules.enabled, junk.companion.action, junk.companion.quality = true, "junk", 2
+    newItem(1, { itemType = ITEMTYPE_WEAPON, companion = true, quality = 2, itemId = 7101, uid = "c1" })
+    newItem(2, { itemType = ITEMTYPE_WEAPON, companion = true, quality = 3, itemId = 7102, uid = "c2" })
+    check(UA.Junk.IsJunk(BAG_BACKPACK, 1) and not UA.Junk.IsJunk(BAG_BACKPACK, 2), "companion junk up to the quality")
+    check(SHARED_INVENTORY:GenerateSingleSlotData(BAG_BACKPACK, 1).isJunk == true, "shown on the junk tab")
+    UA.Junk.ToggleCompanionJunk(BAG_BACKPACK, 1)
+    check(not UA.Junk.IsJunk(BAG_BACKPACK, 1), "unmarked by hand")
+
+    junk.permanent.items[74728] = "roguish"
+    UA.settings.Stolen.enabled, UA.settings.Stolen.actions.potions = true, "destroy"
+    newItem(3, { itemType = ITEMTYPE_POTION, stolen = true, itemId = 74728, quality = 2 })
+    check(#T.CallsOf("DestroyItem") == 1, "stolen potion on the permanent list destroyed, not junked")
+    reset()
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -2069,7 +2227,7 @@ end
 do
     reset()
     local worker = UA.settings.Worker
-    worker.refine.enabled, worker.deconstruct.enabled, worker.research.enabled = true, true, false
+    worker.refine.enabled, worker.deconstruct.enabled, UA.settings.Research.enabled = true, true, false
     worker.deconstruct.gear.weapons.byQuality[2] = "always"
     UA.Worker.UpdateEventRegistrations()
     T.Put(BAG_BACKPACK, 1, { itemType = ITEMTYPE_WEAPON, craftingType = CRAFTING_TYPE_BLACKSMITHING, quality = 2, itemId = 2001 })

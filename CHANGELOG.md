@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.3.2
+New:
+- **Trait research** has its own settings: keeps one item per trait you still need, never junks or deconstructs it, and marks it with the research icon of FCO ItemSaver. Choose the traits for every weapon type, armor weight, shields, rings and necklaces, plus the armor pieces and a quality limit.
+- Research starts at the station once refining and deconstructing are done, or at once when there is nothing to deconstruct. Crafting writs do not hold it back.
+- Bought items (merchants and mail) above your limits are marked and kept, and researched only if you choose so. Right-click an item to use it for research or to exclude it.
+- **Check marks for known traits** in the backpack, banks, house storage, at merchants and in guild stores. Green: researched. Orange: being researched.
+- `/ua research` lists what is kept for research and why the rest is not.
+
+Fixed:
+- Companion items can be marked as junk: the game has no junk mark for them, so Ultra Assistant keeps its own, shows them on the Junk tab and sells them.
+- Stolen items set to Destroy are destroyed even when they are on the permanent junk list or marked as junk already. This includes stolen junk in your backpack when you log in.
+- Switching between guild banks no longer saves the amounts of one guild for the other.
+- The fence limit counts single items, not stacks.
+- An item that is both a shopping preset and on the shopping list is bought only once.
+- Known recipes that you bought or received by mail are no longer marked as junk.
+- Food and experience scrolls used at the same time no longer mix up their buffs.
+- One blocked item no longer holds up the learning queue.
+
+The old "Research traits automatically" setting moved to Trait research and is taken over.
+
 ## 2.9.9
 - Reserve withdrawals by the player and Lazy Writ Crafter against automatic deposits only during active crafting quests. The existing pause option still blocks all deposits during writs by default.
 - Resume deposits after the last crafting quest ends, including with the bank open. Recheck current quantities and fill only missing amounts. After crafting quests end, excess backpack items can be destroyed only when the item rule and global excess cleanup are both enabled.

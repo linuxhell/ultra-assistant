@@ -24,7 +24,7 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
   Crafted items, locked items and items protected by FCO ItemSaver are never touched.
   Items taken from the bank, the mail or a guild store, and items you buy, are left alone.
 - **Quest protections:** items wanted by Nibbles and Bits, Morsels and Pecks, A Matter of Leisure / Respect / Tributes, The Covetous Countess and the New Life Festival fishing quest are never marked, sold or destroyed. The Wabbajack and Nowhere keys are never touched.
-- **Companion items:** keep, mark as junk, or destroy new companion items up to a quality.
+- **Companion items:** keep, mark as junk, or destroy new companion items up to a quality. The game has no junk mark for them, so Ultra Assistant keeps its own; they appear on the Junk tab and are sold with the other junk.
 - **Permanent junk:** a list of items that are always junk (right-click menu or key binding). Right-click each equipped Soul Shriven starter piece and select Ultra Assistant > Add to permanent junk. The rule follows the item ID across characters using the same settings. Equipped pieces stay equipped until you take them off.
 - **Sell** junk at merchants; **destroy** junk up to a value and quality instead of marking it.
 - **Keys** (*Controls > Ultra Assistant*): mark / unmark junk, permanent junk, destroy the entire stack under the mouse in your backpack, open personal bank or open home storage (with a quality limit). Guild storage and equipped items are excluded.
@@ -61,10 +61,17 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 - **Detection warnings** above the reticle show when to wait, when someone might see you, and when you are detected. They use the player’s current stealth state. They cannot identify individual witnesses or guarantee that a Blade of Woe kill will go unnoticed.
 
 ### Crafting stations
-- **Research** traits you do not know (free research slots only).
+- **Research** the items kept by Trait research (see below), after refining and deconstructing.
 - **Refine** raw materials from the backpack and the craft bag.
 - **Deconstruct** weapons, armor and jewelry with their own quality × trait grid and value slider, glyphs by quality, ornate and intricate items; keep sets, researchable, uncollected and crafted items.
 - Leave the station when done, if you want.
+
+### Trait research
+- Keeps one item for every trait you still have to research (the lowest quality), so it is never junked or deconstructed, and marks it with the research icon of FCO ItemSaver.
+- **Traits per item type:** every weapon type, light / medium / heavy armor, shields, rings and necklaces have their own list of traits. Armor pieces and a quality limit can be chosen too.
+- **At the station** it waits for refining and deconstructing, then starts the research while slots are free. Research uses up the item.
+- **Bought items** above the quality limit, or set items, are marked and kept; choose *Mark and research* to use them up as well. Right-click an item > *Ultra Assistant* to use it for research or to exclude it.
+- **Check marks** show traits you already know (green) or are researching (orange) in the backpack, banks, house storage, at merchants and in guild stores.
 
 ### Food, potions & poisons
 - **Food / drink and experience scrolls:** right-click the item > *Ultra Assistant* > *Keep this buff up*. Ultra Assistant renews the buff when it is about to run out (out of combat). Each character has its own choice.
@@ -93,6 +100,7 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 - `/ua rules`: open the rules window (banking rules, permanent junk, shopping list: edit or remove each entry)
 - `/ua bank`, `/ua junk`, `/ua shop`: open the rules window on that tab
 - `/ua bankstatus`: show the version, personal bank availability, settings and backpack items matching personal bank rules, including deposit restrictions
+- `/ua research`: show the research slots, what is kept for trait research, and why other items are not
 - `/ua home`: travel to your primary house
 - `/ua help`: list the commands
 
