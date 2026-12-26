@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.6.0
+- Trait research: new option "Use uncollected set pieces too". Before, an item with a chosen type and trait was silently left out (and could be deconstructed) when it was a set piece missing in your collection. **It starts on** if you let set items be used and have uncollected pieces deconstructed; otherwise off.
+- When a station opens, the chat says why an item with a chosen type and trait is not researched (locked, FCO ItemSaver mark, quality, set ...), once per item and session.
+- /ua research names items the game itself refuses, such as retraited ones.
+
 ## 3.5.0
 - Stolen items: raw materials (ore, rough wood, raw cloth and leather, jewelry dust, raw style materials) have their own line: keep, launder, sell at the fence or destroy. "Crafting materials" is now "Refined materials". Raw materials start with the action you had chosen for both.
 

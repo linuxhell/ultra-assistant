@@ -14,6 +14,7 @@ local Research = UA:RegisterModule({
         autoResearch = true,
         includeBank = true,
         skipSets = true,
+        useUncollected = false, -- set pieces that are not in the collection yet
         -- byType: [key of TYPES] = { [trait type] = true/false }; slots: [key of SLOTS] = true/false; all filled below
         weapons = { minQuality = ITEM_DISPLAY_QUALITY_NORMAL, byType = {} },
         armor = { minQuality = ITEM_DISPLAY_QUALITY_NORMAL, byType = {}, slots = {} },
@@ -222,7 +223,8 @@ local function GetCandidate(bagId, slotIndex)
     if GetItemTraitInformation(bagId, slotIndex) ~= ITEM_TRAIT_INFORMATION_CAN_BE_RESEARCHED then
         local state = Research.GetTraitState(Utils.GetItemLink(bagId, slotIndex))
         return nil, state == Research.STATE_KNOWN and SI_ULTRAASSISTANT_RESEARCH_REASON_KNOWN
-                or state == Research.STATE_RESEARCHING and SI_ULTRAASSISTANT_RESEARCH_REASON_RESEARCHING or nil
+                or state == Research.STATE_RESEARCHING and SI_ULTRAASSISTANT_RESEARCH_REASON_RESEARCHING
+                or state == Research.STATE_UNKNOWN and SI_ULTRAASSISTANT_RESEARCH_REASON_GAME or nil
     end
     if IsItemPlayerLocked(bagId, slotIndex) then return nil, SI_ULTRAASSISTANT_RESEARCH_REASON_LOCKED end
     if IsItemStolen(bagId, slotIndex) then return nil, SI_ULTRAASSISTANT_RESEARCH_REASON_STOLEN end
@@ -253,7 +255,8 @@ local function GetCandidate(bagId, slotIndex)
     if GetItemLinkSetInfo(link) then
         if settings.skipSets then
             limit = SI_ULTRAASSISTANT_RESEARCH_REASON_SET
-        elseif IsItemLinkSetCollectionPiece(link) and not IsItemSetCollectionPieceUnlocked(GetItemLinkItemId(link)) then
+        elseif not settings.useUncollected and IsItemLinkSetCollectionPiece(link)
+                and not IsItemSetCollectionPieceUnlocked(GetItemLinkItemId(link)) then
             limit = SI_ULTRAASSISTANT_RESEARCH_REASON_UNCOLLECTED
         end
     end
@@ -514,6 +517,30 @@ function Research.GetPlan(craftingType)
 end
 
 -- /ua research: what is kept, and why the rest is not
+-- Items at hand whose type and trait are on, but that are left out: the station says why, once per item and session
+local toldItems = {}
+local QUIET_REASONS = { [SI_ULTRAASSISTANT_RESEARCH_REASON_NEVER] = true, [SI_ULTRAASSISTANT_RESEARCH_REASON_JUNK] = true,
+                        [SI_ULTRAASSISTANT_RESEARCH_REASON_STOLEN] = true }
+function Research.PrintLeftOut(craftingType)
+    Research.Invalidate()
+    local planned = {}
+    for _, candidate in pairs(Research.GetReserved()) do planned[candidate.key] = true end
+    for _, bagId in ipairs(GetBags()) do
+        Utils.ForEachSlot(bagId, function(slotIndex)
+            if GetItemId(bagId, slotIndex) == 0 then return end
+            local link = Utils.GetItemLink(bagId, slotIndex)
+            local state, itemCraftingType, lineIndex, traitIndex, kind = Research.GetTraitState(link)
+            if state ~= Research.STATE_UNKNOWN or itemCraftingType ~= craftingType or not IsChosen(link, kind)
+                    or planned[craftingType .. ":" .. lineIndex .. ":" .. traitIndex] then return end
+            local key = Utils.GetUniqueKey(bagId, slotIndex)
+            local _, reason = GetCandidate(bagId, slotIndex)
+            if not key or toldItems[key] or not reason or QUIET_REASONS[reason] then return end
+            toldItems[key] = true
+            Utils.Print(SI_ULTRAASSISTANT_RESEARCH_CHAT_LEFT_OUT, link, GetString(reason))
+        end)
+    end
+end
+
 function Research.PrintStatus()
     local function Say(id, ...) Utils.PrintAlways(id, ...) end
     local function OnOff(value) return GetString(value and SI_CHECK_BUTTON_ON or SI_CHECK_BUTTON_OFF) end
@@ -588,6 +615,13 @@ end
 -- Up to 2.9.9 research was a part of the "Crafting stations" section.
 function Research.MigrateSettings(settings, workerSettings)
     settings.bought = nil -- option of 3.3
+    -- new in 3.6: starts on for players who use set items and have uncollected pieces deconstructed anyway
+    if not settings.hasUncollectedOption then
+        local deconstruct = workerSettings.deconstruct
+        if settings.enabled and not settings.skipSets and deconstruct and deconstruct.enabled
+                and deconstruct.keepUncollectedSetPieces == false then settings.useUncollected = true end
+        settings.hasUncollectedOption = true
+    end
     -- 3.0 / 3.1 had one list of traits (and one of types) for all weapons, armor or jewelry
     for kind, types in pairs(TYPES) do
         local kindSettings = settings[kind]
@@ -680,6 +714,8 @@ function Research:BuildMenu(controls)
         bind.Checkbox(nil, "autoResearch", SI_ULTRAASSISTANT_RESEARCH_AUTO, SI_ULTRAASSISTANT_RESEARCH_AUTO_TOOLTIP, options),
         bind.Checkbox(nil, "includeBank", SI_ULTRAASSISTANT_RESEARCH_BANK, nil, options),
         bind.Checkbox(nil, "skipSets", SI_ULTRAASSISTANT_RESEARCH_SKIP_SETS, SI_ULTRAASSISTANT_RESEARCH_SKIP_SETS_TOOLTIP, options),
+        bind.Checkbox(nil, "useUncollected", SI_ULTRAASSISTANT_RESEARCH_UNCOLLECTED, SI_ULTRAASSISTANT_RESEARCH_UNCOLLECTED_TOOLTIP,
+                { disabledBy = function() return IsOff() or GetSettings().skipSets end, onChange = OnSettingsChanged }),
         Menu.Description(SI_ULTRAASSISTANT_RESEARCH_ALWAYS_KEPT),
     }
     Research.Icons.AddMenuControls(list, bind)

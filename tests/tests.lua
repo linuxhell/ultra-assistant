@@ -1592,6 +1592,24 @@ do
     check(researched() == 1, "used up when chosen")
     T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
 
+    -- set pieces that are not collected
+    start()
+    settings.skipSets = false
+    gear(1, { set = true, setPiece = true, uid = "uncollected" })
+    open()
+    check(researched() == 0 and T.ChatContains("Not used for trait research") and T.ChatContains("not collected"), "uncollected left out, with the reason")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    settings.useUncollected = true
+    open()
+    check(researched() == 1, "uncollected used when chosen")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    for _, case in ipairs({ { false, false, true }, { false, true, false }, { true, false, false } }) do
+        local new = UA.Utils.DeepCopy(UA.Settings.defaults.Research)
+        new.enabled, new.skipSets = true, case[1]
+        UA.Research.MigrateSettings(new, { deconstruct = { enabled = true, keepUncollectedSetPieces = case[2] } })
+        check(new.useUncollected == case[3], "start value of the uncollected option")
+    end
+
     -- settings of 3.3
     local old = UA.Utils.DeepCopy(UA.Settings.defaults.Research)
     old.armor.maxQuality, old.jewelry.maxQuality = 1, UA.Menu.QUALITY_OFF

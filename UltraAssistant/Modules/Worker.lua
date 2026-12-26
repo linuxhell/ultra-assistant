@@ -255,6 +255,7 @@ local function OnStationOpened(_, craftingType)
     local isUniversal = GetCraftingInteractionMode() == CRAFTING_INTERACTION_MODE_UNIVERSAL_DECONSTRUCTION
     local isSmithing = SMITHING_TYPES[craftingType] and not isUniversal
     local isWritTime = IsWritCraftingTime(isUniversal)
+    if isSmithing and UA.Research.IsAutomatic() and settings.chat.show then UA.Research.PrintLeftOut(craftingType) end
     if isSmithing and settings.refine.enabled and not isWritTime then AddRefineSteps(craftingType) end
     if settings.deconstruct.enabled and not isWritTime
             and (isSmithing or isUniversal or craftingType == CRAFTING_TYPE_ENCHANTING) then

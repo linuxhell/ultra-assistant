@@ -71,6 +71,7 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 - **Traits per item type:** every weapon type, light / medium / heavy armor, shields, rings and necklaces have their own list of traits. Armor pieces can be chosen too.
 - **At the station** it waits for refining and deconstructing, then starts the research while slots are free. Research uses up the item.
 - **Quality:** choose the lowest quality to use, e.g. *Fine or above* or *Epic or above*. When several items fit, the one with the lowest quality is used.
+- **Use uncollected set pieces too** decides whether set pieces that are not in your collection may be used up. The station says why an item with a chosen trait is left out.
 - **Bought set items** that the set options leave out are only marked and kept. Right-click an item > *Ultra Assistant* to use it for research or to exclude it.
 - **Check marks** show traits you already know (green) or are researching (orange) in the backpack, banks, house storage, at merchants and in guild stores.
 
