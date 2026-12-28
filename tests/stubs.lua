@@ -1,3 +1,4 @@
+zo_ceil = math.ceil
 -- Minimal simulation of the ESO game API used by Ultra Assistant (for tests outside the game).
 -- Loaded into a fresh Lua 5.1 state before the add-on files.
 

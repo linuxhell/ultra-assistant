@@ -13,8 +13,8 @@ local Research = UA:RegisterModule({
         markWithFCOIS = true,
         autoResearch = true,
         includeBank = true,
-        skipSets = true,
-        useUncollected = false, -- set pieces that are not in the collection yet
+        skipSets = false,
+        useUncollected = true, -- set pieces that are not in the collection yet
         -- byType: [key of TYPES] = { [trait type] = true/false }; slots: [key of SLOTS] = true/false; all filled below
         weapons = { minQuality = ITEM_DISPLAY_QUALITY_NORMAL, byType = {} },
         armor = { minQuality = ITEM_DISPLAY_QUALITY_NORMAL, byType = {}, slots = {} },
@@ -216,6 +216,9 @@ local function GetInstanceKey(bagId, slotIndex)
     return instanceId and string.format("%.0f", instanceId)
 end
 
+-- Does it carry a research mark of FCO ItemSaver that the player has set? (assigned below, with the marks)
+local IsMarkedByPlayer
+
 -- { bagId, slotIndex, link, key (one per trait), craftingType, lineIndex, traitIndex, quality, value, pick, isMarkOnly }
 -- or nil and the reason (string id; nil when the item has no trait to research at all)
 local function GetCandidate(bagId, slotIndex)
@@ -239,10 +242,14 @@ local function GetCandidate(bagId, slotIndex)
 
     local picks = GetPicks()
     local pick = next(picks) and picks[Utils.GetUniqueKey(bagId, slotIndex) or ""] or nil
+    -- a mark of the player decides alone: no trait list, quality, set option or earlier "never" overrules it
+    if pick ~= Research.PICK_MANUAL and IsMarkedByPlayer(bagId, slotIndex) then pick = Research.PICK_MANUAL end
     if pick == Research.PICK_NEVER then return nil, SI_ULTRAASSISTANT_RESEARCH_REASON_NEVER end
     if pick ~= Research.PICK_MANUAL and not IsChosen(link, kind) then return nil, SI_ULTRAASSISTANT_RESEARCH_REASON_TRAIT_OFF end
     local permanent = UA.settings.Junk.permanent
-    if permanent.enabled and permanent.items[GetItemId(bagId, slotIndex)] then return nil, SI_ULTRAASSISTANT_RESEARCH_REASON_JUNK end
+    if pick ~= Research.PICK_MANUAL and permanent.enabled and permanent.items[GetItemId(bagId, slotIndex)] then
+        return nil, SI_ULTRAASSISTANT_RESEARCH_REASON_JUNK
+    end
     if UA.FCOIS.IsResearchBlocked(bagId, slotIndex) then return nil, SI_ULTRAASSISTANT_RESEARCH_REASON_FCOIS end
 
     -- "this quality or above"; only a hand-picked item may be below it
@@ -400,7 +407,7 @@ function Research.TogglePick(bagId, slotIndex)
         local candidate, reason = GetCandidate(bagId, slotIndex)
         local link = Utils.GetItemLink(bagId, slotIndex)
         if candidate then
-            Utils.Print(SI_ULTRAASSISTANT_RESEARCH_CHAT_KEPT, link)
+            Research.PrintKept(bagId, slotIndex, link)
         elseif reason then
             Utils.Print(SI_ULTRAASSISTANT_RESEARCH_CHAT_REFUSED, link, GetString(reason))
         end
@@ -444,7 +451,22 @@ local function OnFCOISKey(iconId, bagId)
     local itemType = GetItemLinkItemType(link)
     if itemType ~= ITEMTYPE_WEAPON and itemType ~= ITEMTYPE_ARMOR then
         Utils.PrintAlways(SI_ULTRAASSISTANT_RESEARCH_CHAT_NOT_GEAR, link)
+        return false
     end
+    -- say at once whether the marked item will be researched
+    Events.CallLater("ResearchKeyAnswer", 100, function()
+        if Utils.GetItemLink(bagId, slotIndex) ~= link or not UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) then return end
+        if IsItemJunk(bagId, slotIndex) and Research.GetTraitState(link) == Research.STATE_UNKNOWN then
+            SetItemIsJunk(bagId, slotIndex, false) -- marked for research now, so not to be sold
+        end
+        local candidate, reason = GetCandidate(bagId, slotIndex)
+        if candidate then
+            Research.PrintKept(bagId, slotIndex, link)
+        else
+            Utils.PrintAlways(SI_ULTRAASSISTANT_RESEARCH_CHAT_MARKED_IN_VAIN, link,
+                    GetString(reason or SI_ULTRAASSISTANT_RESEARCH_REASON_NO_TRAIT))
+        end
+    end)
     return false
 end
 
@@ -465,7 +487,7 @@ local function OnBackpackItem(_, bagId, slotIndex, _, _, _, stackChange)
     if candidate and candidate.isMarkOnly then
         Utils.Print(SI_ULTRAASSISTANT_RESEARCH_CHAT_MARK_ONLY, link, GetString(candidate.limit))
     elseif candidate then
-        Utils.Print(SI_ULTRAASSISTANT_RESEARCH_CHAT_KEPT, link)
+        Research.PrintKept(bagId, slotIndex, link)
     elseif reason then
         Utils.Print(SI_ULTRAASSISTANT_RESEARCH_CHAT_REFUSED, link, GetString(reason))
     end
@@ -518,6 +540,14 @@ function Research.LoadOtherCharacters()
     end
 end
 
+-- Every mark is the player's, except those Ultra Assistant remembers having set (on any character).
+IsMarkedByPlayer = function(bagId, slotIndex)
+    if not UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) then return false end
+    if not otherMarks then Research.LoadOtherCharacters() end
+    local instanceId = GetInstanceKey(bagId, slotIndex)
+    return not GetMarkedInstances()[instanceId] and not otherMarks[instanceId]
+end
+
 -- A mark of another character that no longer applies: marking or the type and trait is switched off, or the item is in
 -- this character's backpack (FCO ItemSaver marks every later copy of an item too, long after the first was used up).
 -- In the bank the other character may still need it.
@@ -531,10 +561,9 @@ local function IsOtherMarkObsolete(bagId, slotIndex, instanceId, isOn)
     return kind ~= nil and not IsChosen(link, kind)
 end
 
--- What the player changes in FCO ItemSaver (menu, keys) between two updates counts:
---   seenMarks: items (by unique key) that had their mark. Mark gone = "not this item": it is not marked again.
---   seenExcluded: "never" items without a mark. Mark there now = the player wants this one after all.
-local seenMarks, seenExcluded = {}, {}
+-- Items (by unique key) that had their mark at the last update. Mark gone now = the player took it off in FCO ItemSaver
+-- (menu, keys): "not this item", so it is not marked again.
+local seenMarks = {}
 local function ForEachItem(callback)
     for _, bagId in ipairs({ BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK }) do
         Utils.ForEachSlot(bagId, function(slotIndex)
@@ -545,14 +574,11 @@ local function ForEachItem(callback)
 end
 
 local function RespectPlayerMarks()
-    if next(seenMarks) == nil and next(seenExcluded) == nil then return end
+    if next(seenMarks) == nil then return end
     ForEachItem(function(bagId, slotIndex, key)
         if seenMarks[key] and not UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) then
             StopUsing(bagId, slotIndex)
             Utils.Print(SI_ULTRAASSISTANT_RESEARCH_CHAT_UNMARKED, Utils.GetItemLink(bagId, slotIndex))
-        elseif seenExcluded[key] and GetPicks()[key] == Research.PICK_NEVER and UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) then
-            GetPicks()[key] = Research.PICK_MANUAL
-            Utils.Print(SI_ULTRAASSISTANT_RESEARCH_CHAT_KEPT, Utils.GetItemLink(bagId, slotIndex))
         end
     end)
     Research.Invalidate()
@@ -599,17 +625,11 @@ function Research.UpdateMarks()
     for _, change in ipairs(changes) do
         if not change[3] and not UA.FCOIS.IsMarkedForResearch(change[1], change[2]) then ForgetMark(change[4]) end
     end
-    seenMarks, seenExcluded = {}, {}
+    seenMarks = {}
     if isOn then
         for _, candidate in pairs(Research.GetReserved()) do
             local key = Utils.GetUniqueKey(candidate.bagId, candidate.slotIndex)
             if key and UA.FCOIS.IsMarkedForResearch(candidate.bagId, candidate.slotIndex) then seenMarks[key] = true end
-        end
-        local picks = GetPicks()
-        if next(picks) ~= nil then
-            ForEachItem(function(bagId, slotIndex, key)
-                if picks[key] == Research.PICK_NEVER and not UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) then seenExcluded[key] = true end
-            end)
         end
     end
 end
@@ -626,29 +646,34 @@ function Research.IsAutomatic()
     return GetSettings().enabled and GetSettings().autoResearch
 end
 
+-- [line] = seconds until its running research is done; how many are running; seconds until the first one is done
 local function GetBusyLines(craftingType)
-    local busy, count = {}, 0
+    local busy, count, firstDone = {}, 0, nil
     for lineIndex = 1, GetNumSmithingResearchLines(craftingType) do
         local _, _, numTraits = GetSmithingResearchLineInfo(craftingType, lineIndex)
         for traitIndex = 1, numTraits do
             local _, _, isKnown = GetSmithingResearchLineTraitInfo(craftingType, lineIndex, traitIndex)
-            if not isKnown and GetSmithingResearchLineTraitTimes(craftingType, lineIndex, traitIndex) then
-                busy[lineIndex] = true
+            local duration, remaining
+            if not isKnown then duration, remaining = GetSmithingResearchLineTraitTimes(craftingType, lineIndex, traitIndex) end
+            if duration then
+                busy[lineIndex] = remaining or 0
+                firstDone = zo_min(firstDone or busy[lineIndex], busy[lineIndex])
                 count = count + 1
                 break
             end
         end
     end
-    return busy, count
+    return busy, count, firstDone
 end
 
 -- Items to research now: one per free research slot and per line (a line researches one trait at a time).
--- Also returns how many kept items have to wait: { busy = no free slot or line, markOnly = bought set items }
+-- Also returns the kept items that have to wait: { busy = list of candidates (waitSeconds: until a slot or their line is
+-- free, nil when only the ones before them have to be started first), markOnly = number of bought set items }
 function Research.GetPlan(craftingType)
-    local plan, waiting = {}, { busy = 0, markOnly = 0 }
+    local plan, waiting = {}, { busy = {}, markOnly = 0 }
     if not Research.IsAutomatic() then return plan, waiting end
     Research.Invalidate()
-    local busyLines, busyCount = GetBusyLines(craftingType)
+    local busyLines, busyCount, firstDone = GetBusyLines(craftingType)
     local freeSlots = GetMaxSimultaneousSmithingResearch(craftingType) - busyCount
 
     local candidates = {}
@@ -662,12 +687,20 @@ function Research.GetPlan(craftingType)
         end
     end
     table.sort(candidates, function(a, b)
+        -- what the player chose goes first, also when there is only one slot for several item types
+        local isManualA, isManualB = a.pick == Research.PICK_MANUAL, b.pick == Research.PICK_MANUAL
+        if isManualA ~= isManualB then return isManualA end
+        if a.quality ~= b.quality then return a.quality < b.quality end -- the cheap one first, the good one may get a stand-in
         if a.lineIndex ~= b.lineIndex then return a.lineIndex < b.lineIndex end
         return a.traitIndex < b.traitIndex
     end)
     for _, candidate in ipairs(candidates) do
-        if #plan >= freeSlots or busyLines[candidate.lineIndex] then
-            waiting.busy = waiting.busy + 1
+        local lineSeconds = busyLines[candidate.lineIndex]
+        if #plan >= freeSlots or lineSeconds then
+            -- its line has to be free, and a slot
+            local slotSeconds = freeSlots <= 0 and firstDone or nil
+            candidate.waitSeconds = type(lineSeconds) == "number" and zo_max(lineSeconds, slotSeconds or 0) or slotSeconds
+            waiting.busy[#waiting.busy + 1] = candidate
         else
             busyLines[candidate.lineIndex] = true
             candidate.uniqueKey = Utils.GetUniqueKey(candidate.bagId, candidate.slotIndex)
@@ -675,6 +708,61 @@ function Research.GetPlan(craftingType)
         end
     end
     return plan, waiting
+end
+
+local function FormatDuration(seconds)
+    local minutes = zo_ceil(seconds / 60)
+    if minutes >= 1440 then return string.format("%dd %dh", zo_floor(minutes / 1440), zo_floor(minutes % 1440 / 60)) end
+    if minutes >= 60 then return string.format("%dh %dm", zo_floor(minutes / 60), minutes % 60) end
+    return string.format("%dm", minutes)
+end
+
+function Research.GetWaitText(candidate)
+    if candidate.waitSeconds then
+        return zo_strformat(GetString(SI_ULTRAASSISTANT_RESEARCH_WAIT_TIME), FormatDuration(candidate.waitSeconds))
+    end
+    return GetString(SI_ULTRAASSISTANT_RESEARCH_WAIT_TURN)
+end
+
+-- When will the kept item in this slot be researched? As text, or nil when that is not automatic
+function Research.GetWhenText(bagId, slotIndex)
+    local candidate = Research.GetReserved()[GetSlotKey(bagId, slotIndex)]
+    if not candidate then return nil end
+    local plan, waiting = Research.GetPlan(candidate.craftingType)
+    for _, entry in ipairs(plan) do
+        if entry.bagId == bagId and entry.slotIndex == slotIndex then
+            return zo_strformat(GetString(SI_ULTRAASSISTANT_RESEARCH_WHEN_STATION), GetString("SI_TRADESKILLTYPE", candidate.craftingType))
+        end
+    end
+    for _, entry in ipairs(waiting.busy) do
+        if entry.bagId == bagId and entry.slotIndex == slotIndex then return Research.GetWaitText(entry) end
+    end
+end
+
+local function PrintKept(bagId, slotIndex, link)
+    local whenText = Research.GetWhenText(bagId, slotIndex)
+    if whenText then
+        Utils.PrintAlways(SI_ULTRAASSISTANT_RESEARCH_CHAT_KEPT_WHEN, link, whenText)
+    else
+        Utils.PrintAlways(SI_ULTRAASSISTANT_RESEARCH_CHAT_KEPT, link)
+    end
+end
+Research.PrintKept = PrintKept
+
+-- A slot is free and something waits for it: say so once after logging in, and whenever a research is done.
+local isReadyTold = false
+function Research.PrintReady(onlyCraftingType)
+    if not Research.IsAutomatic() then return end
+    for _, craftingType in ipairs({ BLACKSMITHING, CLOTHIER, WOODWORKING, JEWELRY }) do
+        if not onlyCraftingType or onlyCraftingType == craftingType then
+            local plan = Research.GetPlan(craftingType)
+            if #plan > 0 then
+                local links = {}
+                for index = 1, zo_min(#plan, 3) do links[index] = plan[index].link end
+                Utils.Print(SI_ULTRAASSISTANT_RESEARCH_CHAT_READY, table.concat(links, ", "), GetString("SI_TRADESKILLTYPE", craftingType))
+            end
+        end
+    end
 end
 
 -- /ua research: what is kept, and why the rest is not
@@ -691,7 +779,8 @@ function Research.PrintLeftOut(craftingType)
             if GetItemId(bagId, slotIndex) == 0 then return end
             local link = Utils.GetItemLink(bagId, slotIndex)
             local state, itemCraftingType, lineIndex, traitIndex, kind = Research.GetTraitState(link)
-            if state ~= Research.STATE_UNKNOWN or itemCraftingType ~= craftingType or not IsChosen(link, kind)
+            if state ~= Research.STATE_UNKNOWN or itemCraftingType ~= craftingType
+                    or not (IsChosen(link, kind) or IsMarkedByPlayer(bagId, slotIndex))
                     or planned[craftingType .. ":" .. lineIndex .. ":" .. traitIndex] then return end
             local key = Utils.GetUniqueKey(bagId, slotIndex)
             local _, reason = GetCandidate(bagId, slotIndex)
@@ -761,7 +850,15 @@ function Research.UpdateEventRegistrations()
     end
     Events.SetRegistered(isOn, "ResearchBought", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBackpackItem,
             REGISTER_FILTER_BAG_ID, BAG_BACKPACK, REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
-    Events.SetRegistered(isOn, "ResearchLogin", EVENT_PLAYER_ACTIVATED, Research.ScheduleUpdate)
+    Events.SetRegistered(isOn, "ResearchLogin", EVENT_PLAYER_ACTIVATED, function()
+        Research.ScheduleUpdate()
+        if isReadyTold then return end -- the event also comes after every loading screen
+        isReadyTold = true
+        Events.CallLater("ResearchReady", 5000, Research.PrintReady)
+    end)
+    Events.SetRegistered(isOn, "ResearchDone", EVENT_SMITHING_TRAIT_RESEARCH_COMPLETED, function(_, craftingType)
+        Events.CallLater("ResearchReady", 1000, function() Research.PrintReady(craftingType) end)
+    end)
     for _, eventCode in ipairs(RESEARCH_EVENTS) do
         Events.Register("ResearchChanged" .. eventCode, eventCode, OnResearchChanged)
     end
@@ -779,8 +876,10 @@ function Research.MigrateSettings(settings, workerSettings)
     -- new in 3.6: starts on for players who use set items and have uncollected pieces deconstructed anyway
     if not settings.hasUncollectedOption then
         local deconstruct = workerSettings.deconstruct
-        if settings.enabled and not settings.skipSets and deconstruct and deconstruct.enabled
-                and deconstruct.keepUncollectedSetPieces == false then settings.useUncollected = true end
+        if settings.enabled then
+            settings.useUncollected = not settings.skipSets and deconstruct ~= nil and deconstruct.enabled == true
+                    and deconstruct.keepUncollectedSetPieces == false
+        end
         settings.hasUncollectedOption = true
     end
     -- 3.0 / 3.1 had one list of traits (and one of types) for all weapons, armor or jewelry

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.7.0
+- Trait research: your own research marks in FCO ItemSaver now decide. Any weapon, armor or jewelry you mark is researched at the station and used before every other item with that trait, even when its trait is off, its quality is below your limit, it is a set piece the options leave out, or it is on the permanent junk list. The trait lists only choose what Ultra Assistant marks by itself.
+- Marked but not researched yet? The chat now says why and until when: which item waits, and in how many hours a research slot or its item type is free. When a slot is free and a kept item is ready, it says so after logging in and as soon as a research is done.
+- With few research slots, items you marked yourself also go before kept items of other types, and then lower quality goes before higher.
+- The trait lists now apply to set items and other items alike by default. "Never use set items" and "Use uncollected set pieces too" are still there; choices you already have stay as they are.
+- With the research key of FCO ItemSaver, a junk item with a trait you need is taken out of the junk, and the chat says at once whether the item will be researched, or why it cannot be (trait known already, locked ...).
+
 ## 3.6.2
 - Trait research: taking the research mark off in FCO ItemSaver now sticks. Before, the add-on set it again at the next change in your bags.
 - Works together with the keys and menus of FCO ItemSaver: a research mark you set there yourself is no longer removed, and one you replace with another mark is not added again. Two marks on an item made its keys for the next / previous mark do nothing.

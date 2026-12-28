@@ -1508,6 +1508,7 @@ do
         reset()
         settings = UA.settings.Research
         settings.enabled = true
+        settings.skipSets, settings.useUncollected = true, false
         UA.Research.UpdateEventRegistrations()
         UA.Worker.UpdateEventRegistrations()
         T.crafting, T.refuseResearch, T.quests, T.questTypes, T.craftingMode = false, false, {}, {}, 0
@@ -1651,6 +1652,83 @@ do
     check(passedOn == 2 and UA.FCOIS.IsMarkedForResearch(1, 1), "setting marks and other icons are left to FCO ItemSaver")
     FCOIS.MarkItem(1, 1, FCOIS_CON_ICON_RESEARCH, false)
     UA.Utils.GetBagAndSlotUnderMouse = mouseBefore
+
+    -- by default the trait lists apply to set items too, collected or not, looted or bought
+    for _, changes in ipairs({ {}, { set = true }, { set = true, setPiece = true } }) do
+        for _, interaction in ipairs({ INTERACTION_NONE, INTERACTION_VENDOR }) do
+            start()
+            settings.skipSets, settings.useUncollected = UA.Settings.defaults.Research.skipSets, UA.Settings.defaults.Research.useUncollected
+            changes.uid = "alike"
+            gear(1, changes, interaction)
+            open()
+            check(researched() == 1, "set or not: researched")
+            T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+        end
+    end
+
+    -- a mark of the player decides alone
+    for _, case in ipairs({ "trait off", "quality", "set", "uncollected", "permanent junk", "never" }) do
+        start()
+        settings.skipSets = case == "set"
+        if case == "trait off" then settings.weapons.byType.sword[POWERED] = false end
+        if case == "quality" then settings.weapons.minQuality = 5 end
+        if case == "permanent junk" then UA.settings.Junk.permanent.items[7001] = "x" end
+        gear(1, { uid = "wish" .. case, set = case == "set" or case == "uncollected", setPiece = case == "uncollected" })
+        if case == "never" then UA.Research.TogglePick(1, 1) UA.Research.UpdateMarks() end
+        check(not kept(1), "not used by itself: " .. case)
+        local mouse = UA.Utils.GetBagAndSlotUnderMouse
+        UA.Utils.GetBagAndSlotUnderMouse = function() return BAG_BACKPACK, 1 end
+        FCOIS.MarkItemByKeybind = function(icon) FCOIS.MarkItem(1, 1, icon, true) end
+        UA.Research:Initialize()
+        FCOIS.MarkItemByKeybind(3)
+        T.RunUpdates(20)
+        check(T.ChatContains("Kept for trait research"), "key says it will be used: " .. case)
+        UA.Utils.GetBagAndSlotUnderMouse = mouse
+        if case ~= "quality" then gear(2, { quality = 1 }) end -- a cheaper one with the same trait
+        UA.Research.UpdateMarks()
+        UA.Research.UpdateMarks()
+        check(kept(1) and UA.FCOIS.IsMarkedForResearch(1, 1), "marked by the player: " .. case)
+        open()
+        local calls = T.CallsOf("ResearchSmithingTrait")
+        check(#calls == 1 and calls[1][2] == 1, "researched first: " .. case)
+        T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+        UA.settings.Junk.permanent.items[7001] = nil
+    end
+
+    -- one slot: what the player marked goes before another item type, and the other one says that it waits
+    start()
+    gear(1, { weaponType = WEAPONTYPE_AXE, uid = "axeAuto" })
+    gear(2, { weaponType = WEAPONTYPE_DAGGER, uid = "daggerWish" })
+    UA.characterData.researchMarks = {}
+    marks = {}
+    marks[3000000002] = true
+    open()
+    check(T.CallsOf("ResearchSmithingTrait")[1][2] == 2 and researched() == 1, "marked by the player: first of all types")
+    check(T.ChatContains("Not researched yet") and T.ChatContains("another item goes first"), "the other one waits for its turn")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    start()
+    gear(1, { weaponType = WEAPONTYPE_AXE, uid = "axePurple", quality = 4 })
+    gear(2, { weaponType = WEAPONTYPE_DAGGER, uid = "daggerGreen", quality = 2 })
+    open()
+    check(researched() == 1 and T.CallsOf("ResearchSmithingTrait")[1][2] == 2, "one slot: the green item before the purple one")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    -- slot in use: says until when; done: says that the item is ready
+    start()
+    T.research[BS].lines[3].traits[2].busy = true
+    gear(1, { weaponType = WEAPONTYPE_AXE, uid = "axeWaits" }, INTERACTION_VENDOR)
+    check(T.ChatContains("free in 9m"), "bought: says at once that the slot is in use")
+    T.chat = {}
+    open()
+    check(researched() == 0 and T.ChatContains("Not researched yet") and T.ChatContains("free in 9m"), "station: which item, and how long")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
+    T.research[BS].lines[3].traits[2].busy = nil
+    T.chat = {}
+    T.Fire(EVENT_SMITHING_TRAIT_RESEARCH_COMPLETED, BS, 3, 2)
+    T.RunUpdates(20)
+    check(T.ChatContains("Ready for trait research"), "slot free: told")
+    open()
+    check(researched() == 1, "and researched at the station")
+    T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
 
     -- marks changed with the keys of FCO ItemSaver
     start()

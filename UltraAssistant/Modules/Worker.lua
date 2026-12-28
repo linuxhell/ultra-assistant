@@ -172,7 +172,10 @@ local function AddResearchStep(craftingType)
         local plan, waiting = UA.Research.GetPlan(craftingType)
         if GetSettings().chat.show then
             if waiting.markOnly > 0 then Utils.Print(SI_ULTRAASSISTANT_WORKER_CHAT_RESEARCH_MARK_ONLY, waiting.markOnly) end
-            if waiting.busy > 0 then Utils.Print(SI_ULTRAASSISTANT_WORKER_CHAT_RESEARCH_BUSY, waiting.busy) end
+            for index = 1, zo_min(#waiting.busy, 5) do
+                local entry = waiting.busy[index]
+                Utils.Print(SI_ULTRAASSISTANT_WORKER_CHAT_RESEARCH_BUSY, entry.link, UA.Research.GetWaitText(entry))
+            end
         end
         for _, entry in ipairs(plan) do
             steps[#steps + 1] = function()
