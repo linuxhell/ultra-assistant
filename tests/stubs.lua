@@ -309,6 +309,7 @@ function ZO_SavedVars:NewCharacterIdSettings(name, version, namespace, defaults,
     return fill(svTable(name, namespace, profile, "8800000001"), defaults)
 end
 function GetWorldName() return "NA Megaserver" end
+function GetDisplayName() return "@tester" end
 
 -- settings menu (LibAddonMenu-2.0) --------------------------------------------------------------------------------------
 LibAddonMenu2 = {}

@@ -27,7 +27,7 @@ category of the settings (**Settings > Add-Ons > Ultra Assistant**, or `/ua`).
 - **Companion items:** keep, mark as junk, or destroy new companion items up to a quality. The game has no junk mark for them, so Ultra Assistant keeps its own; they appear on the Junk tab and are sold with the other junk.
 - **Permanent junk:** a list of items that are always junk (right-click menu or key binding). Right-click each equipped Soul Shriven starter piece and select Ultra Assistant > Add to permanent junk. The rule follows the item ID across characters using the same settings. Equipped pieces stay equipped until you take them off.
 - **Sell** junk at merchants; **destroy** junk up to a value and quality instead of marking it.
-- **Keys** (*Controls > Ultra Assistant*): mark / unmark junk, permanent junk, destroy the entire stack under the mouse in your backpack, open personal bank or open home storage (with a quality limit). Guild storage and equipped items are excluded.
+- **Keys** (*Controls > Ultra Assistant*): mark / unmark junk, permanent junk, use / do not use for trait research, destroy the entire stack under the mouse in your backpack, open personal bank or open home storage (with a quality limit). Guild storage and equipped items are excluded.
 
 ### Stolen items & fence
 - **Junk limits for stolen gear** defaults to on. Newly acquired stolen equipment without sets or traits selected in the regular Junk grid can be destroyed before laundering. Stolen destruction limits take priority when enabled. Explicit Keep and the separate civilian clothes switch are preserved. For eligible items already in the backpack, right-click the piece and choose **Ultra Assistant > Mark as junk and destroy**.

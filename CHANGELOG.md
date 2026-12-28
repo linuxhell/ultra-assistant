@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.6.2
+- Trait research: taking the research mark off in FCO ItemSaver now sticks. Before, the add-on set it again at the next change in your bags.
+- Works together with the keys and menus of FCO ItemSaver: a research mark you set there yourself is no longer removed, and one you replace with another mark is not added again. Two marks on an item made its keys for the next / previous mark do nothing.
+- The key "Mark with research icon" of FCO ItemSaver now always takes the mark off. It ignored items that it cannot mark itself (not gear, retraited, reconstructed), even when they had the mark. It also says that the mark can only be set on weapons, armor and jewelry. Marks set with it stay.
+- New key (Controls > Ultra Assistant): use / do not use the item under the mouse for trait research. It also takes off a mark that another character has set.
+- "Do not use for trait research" also covers identical items, which share one mark.
+- Items no longer show up with a research mark nobody asked for: FCO ItemSaver keeps a mark for every later copy of the same item, on all characters. Marks that Ultra Assistant set on another character are now removed when such a copy turns up in your backpack and is not needed, or when its type and trait are switched off. Before, only the character that had set the mark removed it.
+
 ## 3.6.1
 - Auto-steal also works while you are invisible (Shadow Cloak, Shadowy Disguise, invisibility potions), not only while crouched and hidden. It stops when the invisibility ends before everything is taken.
 

@@ -1597,6 +1597,134 @@ do
     check(researched() == 1, "used up when chosen")
     T.Fire(EVENT_END_CRAFTING_STATION_INTERACT)
 
+    -- a mark taken off in FCO ItemSaver stays off
+    start()
+    gear(1, { uid = "taken1" })
+    check(kept(1) and UA.FCOIS.IsMarkedForResearch(1, 1), "marked")
+    UA.Research.UpdateMarks()
+    FCOIS.MarkItem(1, 1, FCOIS_CON_ICON_RESEARCH, false)
+    UA.Research.UpdateMarks()
+    UA.Research.UpdateMarks()
+    check(not kept(1) and not UA.FCOIS.IsMarkedForResearch(1, 1) and T.ChatContains("You took the research mark off"), "mark taken off stays off")
+    UA.Research.TogglePick(1, 1)
+    UA.Research.UpdateMarks()
+    check(kept(1) and UA.FCOIS.IsMarkedForResearch(1, 1), "undone with the right-click menu")
+
+    -- an identical item that takes the place of a marked one is not mistaken for an unmarked one
+    start()
+    gear(1, { uid = "twin1", instanceId = 3000000009 })
+    UA.Research.UpdateMarks()
+    T.bags[BAG_BACKPACK][1] = nil
+    marks = {}
+    gear(2, { uid = "twin2", instanceId = 3000000009 })
+    check(kept(2) and UA.FCOIS.IsMarkedForResearch(1, 2), "identical item marked")
+
+    -- the key: takes the mark off, also with an identical item in the bag, and sets it again
+    start()
+    gear(1, { uid = "keyA", instanceId = 3000000010 })
+    gear(2, { uid = "keyB", instanceId = 3000000010 })
+    local mouseBefore = UA.Utils.GetBagAndSlotUnderMouse
+    UA.Utils.GetBagAndSlotUnderMouse = function() return BAG_BACKPACK, 1 end
+    UA.Research.TogglePickUnderMouse()
+    UA.Research.UpdateMarks()
+    check(not kept(1) and not kept(2) and not UA.FCOIS.IsMarkedForResearch(1, 1), "key takes the mark off")
+    UA.Research.TogglePickUnderMouse()
+    UA.Research.UpdateMarks()
+    check(kept(1) and UA.FCOIS.IsMarkedForResearch(1, 1), "key sets it again")
+    start()
+    newItem(1, { itemType = ITEMTYPE_STYLE_MATERIAL, itemId = 33194, instanceId = 3000000011, uid = "bone" })
+    UA.Research.TogglePickUnderMouse()
+    check(T.ChatContains("no trait to research"), "key says why nothing happens")
+    FCOIS.MarkItem(1, 1, FCOIS_CON_ICON_RESEARCH, true)
+    UA.Research.TogglePickUnderMouse()
+    check(not UA.FCOIS.IsMarkedForResearch(1, 1), "key takes off any research mark")
+    -- the research key of FCO ItemSaver, which refuses items that are not gear
+    local passedOn = 0
+    FCOIS.MarkItemByKeybind = function(icon) passedOn = passedOn + 1 end
+    UA.Research:Initialize()
+    FCOIS.MarkItem(1, 1, FCOIS_CON_ICON_RESEARCH, true)
+    FCOIS.MarkItemByKeybind(FCOIS_CON_ICON_RESEARCH)
+    check(not UA.FCOIS.IsMarkedForResearch(1, 1) and passedOn == 0, "its key takes the mark off")
+    FCOIS.MarkItemByKeybind(FCOIS_CON_ICON_RESEARCH)
+    FCOIS.MarkItem(1, 1, FCOIS_CON_ICON_RESEARCH, true)
+    FCOIS.MarkItemByKeybind(1)
+    check(passedOn == 2 and UA.FCOIS.IsMarkedForResearch(1, 1), "setting marks and other icons are left to FCO ItemSaver")
+    FCOIS.MarkItem(1, 1, FCOIS_CON_ICON_RESEARCH, false)
+    UA.Utils.GetBagAndSlotUnderMouse = mouseBefore
+
+    -- marks changed with the keys of FCO ItemSaver
+    start()
+    settings.weapons.byType.sword[POWERED] = false
+    gear(1, { uid = "own" })
+    UA.characterData.researchMarks = { ["3000000001"] = true } -- set by Ultra Assistant some time ago
+    FCOIS.MarkItem(1, 1, 3, true)
+    UA.Research.UpdateMarks()
+    check(not UA.FCOIS.IsMarkedForResearch(1, 1) and next(UA.characterData.researchMarks) == nil, "old mark removed and forgotten")
+    FCOIS.MarkItem(1, 1, 3, true)
+    UA.Research.UpdateMarks()
+    UA.Research.UpdateMarks()
+    check(UA.FCOIS.IsMarkedForResearch(1, 1), "a mark set by the player stays")
+    -- set by Ultra Assistant long ago and gone since; the player marks it with the key of FCO ItemSaver
+    start()
+    settings.weapons.byType.sword[POWERED] = false
+    for _, isOwn in ipairs({ true, false }) do
+        local saved = _G[UA.savedVariablesName]
+        UA.characterData.researchMarks = isOwn and { ["3000000001"] = true } or {}
+        _G[UA.savedVariablesName] = { [GetWorldName()] = { [GetDisplayName()] = { ["8800000002"] = {
+            CharacterData = { researchMarks = isOwn and {} or { ["3000000001"] = true } } } } } }
+        UA.Research.LoadOtherCharacters()
+        gear(1, { uid = "player" .. tostring(isOwn) })
+        FCOIS.MarkItem(1, 1, 3, true)
+        UA.Research.UpdateMarks()
+        UA.Research.UpdateMarks()
+        check(UA.FCOIS.IsMarkedForResearch(1, 1), "a new mark of the player is not taken for an old one")
+        FCOIS.MarkItem(1, 1, 3, false)
+        _G[UA.savedVariablesName] = saved
+        UA.Research.LoadOtherCharacters()
+    end
+    start()
+    gear(1, { uid = "swap" })
+    UA.Research.UpdateMarks()
+    local isBlocked = true
+    FCOIS.IsResearchLocked = function() return isBlocked end -- swapped for the lock mark ...
+    FCOIS.MarkItem(1, 1, 3, false)
+    UA.Research.UpdateMarks()
+    isBlocked = false -- ... which is taken off again
+    UA.Research.UpdateMarks()
+    UA.Research.UpdateMarks()
+    check(not UA.FCOIS.IsMarkedForResearch(1, 1), "a replaced mark does not come back")
+    FCOIS.MarkItem(1, 1, 3, true)
+    UA.Research.UpdateMarks()
+    check(kept(1) and UA.FCOIS.IsMarkedForResearch(1, 1), "marked again by the player: used again")
+
+    -- marks of another character: only removed when the trait is switched off
+    local savedBefore = _G[UA.savedVariablesName]
+    for index, case in ipairs({ { false, false, nil, false }, { true, false, nil, true }, { false, true, nil, true }, { false, false, "manual", true } }) do
+        start()
+        gear(1, { uid = "other" .. index })
+        UA.characterData.researchMarks = {}
+        for _, traits in pairs(settings.weapons.byType) do traits[POWERED] = case[1] end
+        _G[UA.savedVariablesName] = { [GetWorldName()] = { [GetDisplayName()] = { ["8800000002"] = {
+            Character = { useCharacterSettings = case[2] },
+            CharacterData = { researchMarks = { ["3000000001"] = true }, researchPicks = { [UA.Utils.GetUniqueKey(1, 1)] = case[3] } } } } } }
+        UA.Research.LoadOtherCharacters()
+        UA.Research.UpdateMarks()
+        check(UA.FCOIS.IsMarkedForResearch(1, 1) == case[4], "mark of another character")
+    end
+    -- a later copy in the backpack of a character that knows the trait
+    start()
+    _G[UA.savedVariablesName] = { [GetWorldName()] = { [GetDisplayName()] = { ["8800000002"] = {
+        CharacterData = { researchMarks = { ["3000000001"] = true } } } } } }
+    UA.Research.LoadOtherCharacters()
+    marks[3000000001] = true -- the copy arrives with the mark
+    gear(1, { uid = "copy", trait = ITEM_TRAIT_INFORMATION_NONE })
+    UA.Research.UpdateMarks()
+    check(not UA.FCOIS.IsMarkedForResearch(1, 1), "old mark of another character on a copy removed")
+    FCOIS.MarkItem(1, 1, FCOIS_CON_ICON_RESEARCH, true)
+    UA.Research.LoadOtherCharacters()
+    _G[UA.savedVariablesName] = savedBefore
+    UA.Research.LoadOtherCharacters()
+
     -- set pieces that are not collected
     start()
     settings.skipSets = false

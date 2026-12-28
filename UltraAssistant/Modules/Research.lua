@@ -355,14 +355,47 @@ function Research.IsToBeUsed(bagId, slotIndex)
     return not Research.GetReserved()[GetSlotKey(bagId, slotIndex)].isMarkOnly
 end
 
--- Right-click menu: use exactly this item, or never use it
+-- "Never use it", also for identical items: FCO ItemSaver shows one mark for all of them, so it would come right back
+local function ExcludeItem(bagId, slotIndex)
+    local instanceId = GetInstanceKey(bagId, slotIndex)
+    for _, bag in ipairs({ BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK }) do
+        Utils.ForEachSlot(bag, function(slot)
+            if GetItemId(bag, slot) == 0 or GetInstanceKey(bag, slot) ~= instanceId then return end
+            local key = Utils.GetUniqueKey(bag, slot)
+            if key then GetPicks()[key] = Research.PICK_NEVER end
+        end)
+    end
+    Research.Invalidate()
+end
+
+-- Marks of the other characters (see LoadOtherCharacters): [instance id as text] = list of their saved tables
+local otherMarks, otherPicks
+
+-- A mark that is gone is not Ultra Assistant's any more: when it comes back, the player has set it, and it stays.
+local function ForgetMark(instanceId)
+    GetMarkedInstances()[instanceId] = nil
+    for _, entry in ipairs(otherMarks and otherMarks[instanceId] or {}) do entry.marks[entry.key] = nil end
+    if otherMarks then otherMarks[instanceId] = nil end
+end
+
+local function StopUsing(bagId, slotIndex)
+    ExcludeItem(bagId, slotIndex)
+    if UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) then UA.FCOIS.SetResearchMark(bagId, slotIndex, false, true) end
+    ForgetMark(GetInstanceKey(bagId, slotIndex))
+end
+
+-- Right-click menu and key: use exactly this item, or never use it
 function Research.TogglePick(bagId, slotIndex)
     local key = Utils.GetUniqueKey(bagId, slotIndex)
     if not key then return end
     Research.Invalidate()
     local isUsed = Research.IsToBeUsed(bagId, slotIndex)
-    GetPicks()[key] = isUsed and Research.PICK_NEVER or Research.PICK_MANUAL
-    Research.Invalidate()
+    if isUsed then
+        StopUsing(bagId, slotIndex)
+    else
+        GetPicks()[key] = Research.PICK_MANUAL
+        Research.Invalidate()
+    end
     if not isUsed then
         local candidate, reason = GetCandidate(bagId, slotIndex)
         local link = Utils.GetItemLink(bagId, slotIndex)
@@ -373,6 +406,46 @@ function Research.TogglePick(bagId, slotIndex)
         end
     end
     Research.ScheduleUpdate()
+end
+
+-- Key: takes the mark off a marked item, whoever set it; otherwise the same as the right-click menu
+function Research.TogglePickUnderMouse()
+    local bagId, slotIndex = Utils.GetBagAndSlotUnderMouse()
+    if not bagId or GetItemId(bagId, slotIndex) == 0 then return end
+    local link = Utils.GetItemLink(bagId, slotIndex)
+    if UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) or Research.IsToBeUsed(bagId, slotIndex) then
+        StopUsing(bagId, slotIndex)
+        Utils.PrintAlways(SI_ULTRAASSISTANT_RESEARCH_CHAT_EXCLUDED, link)
+        Research.ScheduleUpdate()
+    elseif Research.CanPick(bagId, slotIndex) then
+        Research.TogglePick(bagId, slotIndex)
+    else
+        local _, reason = GetCandidate(bagId, slotIndex)
+        Utils.PrintAlways(SI_ULTRAASSISTANT_RESEARCH_CHAT_NO_MARK, link, GetString(reason or SI_ULTRAASSISTANT_RESEARCH_REASON_NO_TRAIT))
+    end
+end
+
+-- The research key of FCO ItemSaver does nothing, without a word, for items it cannot mark (not gear, retraited or
+-- reconstructed), even when they carry the mark. Taking a mark off is done here instead, and always works.
+local function OnFCOISKey(iconId, bagId)
+    if iconId ~= FCOIS_CON_ICON_RESEARCH or bagId ~= nil or not GetSettings().enabled or not UA.FCOIS.CanMark() then return false end
+    local slotIndex
+    bagId, slotIndex = Utils.GetBagAndSlotUnderMouse()
+    if not bagId or GetItemId(bagId, slotIndex) == 0 then return false end
+    local link = Utils.GetItemLink(bagId, slotIndex)
+    Research.ScheduleUpdate()
+    if UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) then
+        StopUsing(bagId, slotIndex)
+        Utils.PrintAlways(SI_ULTRAASSISTANT_RESEARCH_CHAT_EXCLUDED, link)
+        return true
+    end
+    -- the player sets the mark (in FCO ItemSaver, right after this): it is not one of Ultra Assistant's old marks
+    ForgetMark(GetInstanceKey(bagId, slotIndex))
+    local itemType = GetItemLinkItemType(link)
+    if itemType ~= ITEMTYPE_WEAPON and itemType ~= ITEMTYPE_ARMOR then
+        Utils.PrintAlways(SI_ULTRAASSISTANT_RESEARCH_CHAT_NOT_GEAR, link)
+    end
+    return false
 end
 
 -- Bought at a merchant, or taken out of a mail (guild stores deliver by mail)
@@ -417,16 +490,86 @@ end
 -- Marks of FCO ItemSaver. It marks identical items together (by item instance id) unless told otherwise, so marks are
 -- compared by instance id, and one is only removed when no kept item shares it.
 
+-- Marks and hand-picked items of the other characters that share these settings, read once from the saved variables.
+-- FCO ItemSaver shows a mark to every character, so a mark nobody wants any more has to go on any of them.
+function Research.LoadOtherCharacters()
+    otherMarks, otherPicks = {}, {}
+    local saved = _G[UA.savedVariablesName]
+    saved = saved and saved[GetWorldName()]
+    saved = saved and saved[GetDisplayName()]
+    if not saved then return end
+    local function HasOwnSettings(data) return data.Character ~= nil and data.Character.useCharacterSettings == true end
+    local currentId = GetCurrentCharacterId()
+    if saved[currentId] and HasOwnSettings(saved[currentId]) then return end
+    for id, data in pairs(saved) do
+        local character = type(data) == "table" and id ~= currentId and data.CharacterData
+        if character and not HasOwnSettings(data) then
+            for key in pairs(character.researchMarks or {}) do
+                if type(key) == "string" or key >= 0 then
+                    local instanceId = type(key) == "string" and key or string.format("%.0f", key)
+                    otherMarks[instanceId] = otherMarks[instanceId] or {}
+                    table.insert(otherMarks[instanceId], { marks = character.researchMarks, key = key })
+                end
+            end
+            for key, pick in pairs(character.researchPicks or {}) do
+                if pick == Research.PICK_MANUAL then otherPicks[key] = true end
+            end
+        end
+    end
+end
+
+-- A mark of another character that no longer applies: marking or the type and trait is switched off, or the item is in
+-- this character's backpack (FCO ItemSaver marks every later copy of an item too, long after the first was used up).
+-- In the bank the other character may still need it.
+local function IsOtherMarkObsolete(bagId, slotIndex, instanceId, isOn)
+    if not otherMarks[instanceId] then return false end
+    if not isOn then return true end
+    if otherPicks[Utils.GetUniqueKey(bagId, slotIndex) or ""] then return false end
+    if bagId == BAG_BACKPACK then return true end
+    local link = Utils.GetItemLink(bagId, slotIndex)
+    local _, _, _, _, kind = Research.GetTraitState(link)
+    return kind ~= nil and not IsChosen(link, kind)
+end
+
+-- What the player changes in FCO ItemSaver (menu, keys) between two updates counts:
+--   seenMarks: items (by unique key) that had their mark. Mark gone = "not this item": it is not marked again.
+--   seenExcluded: "never" items without a mark. Mark there now = the player wants this one after all.
+local seenMarks, seenExcluded = {}, {}
+local function ForEachItem(callback)
+    for _, bagId in ipairs({ BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK }) do
+        Utils.ForEachSlot(bagId, function(slotIndex)
+            local key = GetItemId(bagId, slotIndex) ~= 0 and Utils.GetUniqueKey(bagId, slotIndex)
+            if key then callback(bagId, slotIndex, key) end
+        end)
+    end
+end
+
+local function RespectPlayerMarks()
+    if next(seenMarks) == nil and next(seenExcluded) == nil then return end
+    ForEachItem(function(bagId, slotIndex, key)
+        if seenMarks[key] and not UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) then
+            StopUsing(bagId, slotIndex)
+            Utils.Print(SI_ULTRAASSISTANT_RESEARCH_CHAT_UNMARKED, Utils.GetItemLink(bagId, slotIndex))
+        elseif seenExcluded[key] and GetPicks()[key] == Research.PICK_NEVER and UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) then
+            GetPicks()[key] = Research.PICK_MANUAL
+            Utils.Print(SI_ULTRAASSISTANT_RESEARCH_CHAT_KEPT, Utils.GetItemLink(bagId, slotIndex))
+        end
+    end)
+    Research.Invalidate()
+end
+
 function Research.UpdateMarks()
     ForgetMissingPicks()
     if not UA.FCOIS.CanMark() then return end
+    if not otherMarks then Research.LoadOtherCharacters() end
     local marks = GetMarkedInstances()
     local isOn = GetSettings().enabled and GetSettings().markWithFCOIS
-    if not isOn and next(marks) == nil then return end
+    if not isOn and next(marks) == nil and next(otherMarks) == nil then return end
 
     Research.Invalidate()
     local changes, keptInstances = {}, {}
     if isOn then
+        RespectPlayerMarks()
         for _, candidate in pairs(Research.GetReserved()) do
             keptInstances[candidate.instanceId] = true
             if not UA.FCOIS.IsMarkedForResearch(candidate.bagId, candidate.slotIndex) then
@@ -441,15 +584,33 @@ function Research.UpdateMarks()
     for _, bagId in ipairs({ BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK }) do
         Utils.ForEachSlot(bagId, function(slotIndex)
             local instanceId = GetItemId(bagId, slotIndex) ~= 0 and GetInstanceKey(bagId, slotIndex)
-            if instanceId and marks[instanceId] and not keptInstances[instanceId]
-                    and UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) then
-                changes[#changes + 1] = { bagId, slotIndex, false }
+            if not instanceId or keptInstances[instanceId] or not (marks[instanceId] or otherMarks[instanceId]) then return end
+            if not UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) then
+                ForgetMark(instanceId) -- gone: a new mark on it is the player's
+            elseif marks[instanceId] or IsOtherMarkObsolete(bagId, slotIndex, instanceId, isOn) then
+                changes[#changes + 1] = { bagId, slotIndex, false, instanceId }
             end
         end)
     end
     for index, change in ipairs(changes) do
         local isDone = UA.FCOIS.SetResearchMark(change[1], change[2], change[3], index == #changes)
-        if isDone and change[4] then marks[change[4]] = true end
+        if isDone and change[3] then marks[change[4]] = true end
+    end
+    for _, change in ipairs(changes) do
+        if not change[3] and not UA.FCOIS.IsMarkedForResearch(change[1], change[2]) then ForgetMark(change[4]) end
+    end
+    seenMarks, seenExcluded = {}, {}
+    if isOn then
+        for _, candidate in pairs(Research.GetReserved()) do
+            local key = Utils.GetUniqueKey(candidate.bagId, candidate.slotIndex)
+            if key and UA.FCOIS.IsMarkedForResearch(candidate.bagId, candidate.slotIndex) then seenMarks[key] = true end
+        end
+        local picks = GetPicks()
+        if next(picks) ~= nil then
+            ForEachItem(function(bagId, slotIndex, key)
+                if picks[key] == Research.PICK_NEVER and not UA.FCOIS.IsMarkedForResearch(bagId, slotIndex) then seenExcluded[key] = true end
+            end)
+        end
     end
 end
 
@@ -654,6 +815,9 @@ function Research:Initialize()
     Research.MigrateSettings(GetSettings(), UA.settings.Worker)
     Research.UpdateEventRegistrations()
     Research.Icons.Initialize()
+    if type(FCOIS) == "table" and type(FCOIS.MarkItemByKeybind) == "function" then
+        ZO_PreHook(FCOIS, "MarkItemByKeybind", function(...) return OnFCOISKey(...) end)
+    end
 end
 
 -- ---------------------------------------------------------------------------------------------------------------------
