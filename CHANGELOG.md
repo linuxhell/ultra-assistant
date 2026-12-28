@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.6.1
+- Auto-steal also works while you are invisible (Shadow Cloak, Shadowy Disguise, invisibility potions), not only while crouched and hidden. It stops when the invisibility ends before everything is taken.
+
 ## 3.6.0
 - Trait research: new option "Use uncollected set pieces too". Before, an item with a chosen type and trait was silently left out (and could be deconstructed) when it was a set piece missing in your collection. **It starts on** if you let set items be used and have uncollected pieces deconstructed; otherwise off.
 - When a station opens, the chat says why an item with a chosen type and trait is not researched (locked, FCO ItemSaver mark, quality, set ...), once per item and session.

@@ -103,13 +103,15 @@ end
 
 local isLootWindowHandled = false
 
--- Both eye positions can display HIDDEN. Never infer safety from crouching
--- alone or from the text, which may still be fading out after detection.
+-- HIDDEN = crouched and unseen, STEALTH = invisible (Shadow Cloak, Shadowy Disguise, invisibility potions).
+-- Both have a partly open eye too. Never infer safety from crouching alone or from the text, which may still be
+-- fading out after detection.
 local function CanSteal(auto, state)
     if not auto.stealWhenConcealed then return false end
     state = state or GetUnitStealthState("player")
-    return state == STEALTH_STATE_HIDDEN
-            or (auto.includePartialEye and state == STEALTH_STATE_HIDDEN_ALMOST_DETECTED)
+    return state == STEALTH_STATE_HIDDEN or state == STEALTH_STATE_STEALTH
+            or (auto.includePartialEye
+                and (state == STEALTH_STATE_HIDDEN_ALMOST_DETECTED or state == STEALTH_STATE_STEALTH_ALMOST_DETECTED))
 end
 
 -- Follow the player's detection state, regardless of who is under the reticle.

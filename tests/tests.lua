@@ -580,12 +580,12 @@ do
         { lootId = 14, link = "potion", stolen = true, quest = true },
     }
     T.loot.currency = { [CURT_MONEY] = { 0, 50 } }
-    for _, state in ipairs({ STEALTH_STATE_NONE, STEALTH_STATE_HIDING, STEALTH_STATE_DETECTED,
-                              STEALTH_STATE_STEALTH, STEALTH_STATE_STEALTH_ALMOST_DETECTED }) do
+    for _, state in ipairs({ STEALTH_STATE_NONE, STEALTH_STATE_HIDING, STEALTH_STATE_DETECTED }) do
         local items, coins = open(state)
-        check(items == 0 and coins == 0, "no theft when not crouched and hidden: " .. state)
+        check(items == 0 and coins == 0, "no theft when not hidden: " .. state)
     end
-    for _, state in ipairs({ STEALTH_STATE_HIDDEN, STEALTH_STATE_HIDDEN_ALMOST_DETECTED }) do
+    for _, state in ipairs({ STEALTH_STATE_HIDDEN, STEALTH_STATE_HIDDEN_ALMOST_DETECTED,
+                              STEALTH_STATE_STEALTH, STEALTH_STATE_STEALTH_ALMOST_DETECTED }) do
         local items, coins = open(state)
         local calls = T.CallsOf("LootItemById")
         check(items == 3 and calls[1][1] == 11 and calls[2][1] == 12 and calls[3][1] == 14 and coins == 1,
@@ -618,6 +618,11 @@ do
     end) == 0, "spotted after currency stops all items")
     auto.includePartialEye = false
     check(open(STEALTH_STATE_HIDDEN_ALMOST_DETECTED) == 0, "strict eye blocks partial detection")
+    check(open(STEALTH_STATE_STEALTH_ALMOST_DETECTED) == 0 and open(STEALTH_STATE_STEALTH) == 3, "strict eye while invisible")
+    check(open(STEALTH_STATE_STEALTH, function() T.Fire(EVENT_STEALTH_STATE_CHANGED, "player", STEALTH_STATE_NONE) end) == 0,
+          "stops when the invisibility ends")
+    check(open(STEALTH_STATE_HIDDEN, function() T.Fire(EVENT_STEALTH_STATE_CHANGED, "player", STEALTH_STATE_STEALTH) end) == 3,
+          "goes on from hidden to invisible")
     auto.includePartialEye = true
     local original = LootItemById
     LootItemById = function(id) original(id) T.stealth = STEALTH_STATE_DETECTED end
